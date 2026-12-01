@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Mic, Hand, Captions, History, Home } from "lucide-react";
+import { LayoutDashboard, History, Home, Languages, MessageSquare, Radio } from "lucide-react";
 
 const links = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/speech", label: "Speech to text", icon: Mic },
-  { href: "/sign", label: "Sign recognition", icon: Hand },
-  { href: "/classroom", label: "Live classroom", icon: Captions },
+  { href: "/speech-to-sign", label: "Speech to Sign", icon: Languages },
+  { href: "/sign-recognition", label: "Sign Recognition", icon: MessageSquare },
+  { href: "/live-communication", label: "Live Communication", icon: Radio },
   { href: "/history", label: "History", icon: History },
 ];
 
@@ -40,7 +40,7 @@ export default function Sidebar() {
           })}
         </nav>
         <p className="mt-4 hidden rounded-2xl bg-white/5 p-3 text-xs leading-5 text-fog/70 md:block">
-          Tip: use headphones in the live classroom so the mic doesn&apos;t hear spoken gestures.
+          Tip: use headphones in Live Communication so the mic doesn&apos;t hear the spoken signs.
         </p>
       </div>
     </aside>

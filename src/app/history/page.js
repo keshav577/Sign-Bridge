@@ -69,9 +69,9 @@ export default function HistoryPage() {
           {loaded && sessions.length === 0 && (
             <div className="panel p-12 text-center">
               <p className="text-lg font-semibold">No transcripts saved yet</p>
-              <p className="muted mt-2 text-sm">Create captions in the Live classroom, Speech or Sign page and press Save.</p>
-              <Link href="/classroom" className="btn-primary mt-6">
-                Go to Live classroom
+              <p className="muted mt-2 text-sm">Translate something in Speech to Sign, Sign Recognition or Live Communication, then press Save in the log.</p>
+              <Link href="/live-communication" className="btn-primary mt-6">
+                Go to Live Communication
               </Link>
             </div>
           )}

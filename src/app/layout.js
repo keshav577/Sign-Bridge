@@ -7,8 +7,8 @@ const display = Fraunces({ subsets: ["latin"], variable: "--font-display", displ
 const body = DM_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const metadata = {
-  title: "SignBridge | Classroom Assistant",
-  description: "Speech-to-text captions and sign gesture recognition for deaf and hard-of-hearing students.",
+  title: "SignBridge | Sign Language Communication",
+  description: "Two-way Indian Sign Language communication: speech is signed by an animated character, and signs are recognized and spoken aloud.",
   icons: { icon: "/logo.png" },
 };
 

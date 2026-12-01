@@ -56,7 +56,7 @@ export function saveTranscript(items, title) {
   try {
     const session = {
       id: makeId(),
-      title: title || "Classroom transcript",
+      title: title || "Conversation transcript",
       createdAt: new Date().toISOString(),
       items,
     };
@@ -78,14 +78,15 @@ export function deleteTranscript(id) {
 
 /* ---------- One caption row (also used on the History page) ---------- */
 export function CaptionItem({ item, textClass = "text-lg" }) {
-  const isSpeech = item.source === "Speech";
+  // Speech / hearing-person messages are black, sign / deaf-person messages are grey.
+  const isSpeech = /^(Speech|Hearing)/.test(item.source || "");
   return (
     <div className="border-b border-fog pb-3 last:border-0 last:pb-0 dark:border-white/10">
       <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
         <span
           className={`chip ${isSpeech ? "chip-speech" : "chip-sign"}`}
         >
-          {isSpeech ? "Speech" : "Sign"}
+          {item.source}
         </span>
         <span className="muted">{item.time}</span>
       </div>

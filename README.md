@@ -1,159 +1,183 @@
-# SignBridge – Sign Language & Speech-to-Text Classroom Assistant
+# SignBridge – Two-Way AI-Powered Sign Language Communication Platform
 
-SignBridge helps deaf and hard-of-hearing students follow a lecture.
+SignBridge is an AI-powered communication platform that bridges the gap between hearing and deaf individuals in educational and everyday environments.
 
-- **Speech-to-Text:** the teacher speaks, and live captions appear on the screen.
-- **Sign recognition:** the webcam finds the hand and recognizes a few supported gestures, which are written as text.
-- **Live Classroom:** speech and sign results appear together in one caption panel, with timestamps.
+## Major Capabilities
 
-Designed with a calm black, white and grey palette (see section 3b). Built with **Next.js, React, JavaScript, Tailwind CSS, Web Speech API, MediaPipe, TensorFlow.js and LocalStorage**.
+1. **Speech-to-Sign Language Translation:**
+   - Real-time microphone audio capture and multi-language speech recognition (English & Hindi).
+   - Indian Sign Language (ISL) grammar adaptation (Topic-Comment / SOV structure).
+   - A signing character whose own arms, wrists and fingers move to perform each sign and fingerspell words (no overlay hands).
+   - Comprehensive dictionary covering 150+ ISL signs and the full ISL fingerspelling alphabet (A-Z, 0-9).
+
+2. **Sign Language-to-Text & Speech Translation (upgraded):**
+   - Webcam video processed by MediaPipe (two hands, metric 3D landmarks, smoothing).
+   - **Steady-hand recognition:** a sign is accepted only when the hand is held still, the same sign wins in 80% of frames, and it is clearly better than the second-best sign. Signs are never guessed while the hand is travelling.
+   - **Train panel:** record your own still signs (words and letters) and moving signs (like a wave). The camera learns YOUR hands, saved in the browser (LocalStorage), with Export / Import.
+   - **Accuracy check:** a leave-one-recording-out test shows which signs are mixed up.
+   - **Sentence builder:** ISL word order is converted into correct English and (approximate) Hindi: tense, questions, negation, articles, "do/does/did", "want to ...". Other possible meanings are offered when the signs are ambiguous, and the sentence can be edited before it is spoken.
+   - Text-to-speech output in English (India/US) or Hindi.
+
+3. **Live Communication Mode (Two-Way Bridge):**
+   - Concurrent split-screen interface designed for simultaneous communication.
+   - **Section A (Hearing Person):** Microphone input translated live into ISL animated signs for the deaf person to watch.
+   - **Section B (Deaf Person):** Webcam captures signs, translated into text and spoken aloud for the hearing person to hear.
+   - Unified real-time transcript log recording both sides of the conversation.
+
+4. **Conversation History:**
+   - Every conversation log has a Save button.
+   - Saved conversations are kept in the browser (LocalStorage), and can be viewed, copied, downloaded or deleted.
 
 ---
 
-## 1. What you need
+## 1. Prerequisites
 
 | Item | Details |
 |------|---------|
-| Node.js | Version 18.18 or newer (20 LTS is best). Download from https://nodejs.org |
-| Browser | **Google Chrome** or **Microsoft Edge** (needed for speech recognition) |
-| Hardware | A microphone and a webcam |
-| Internet | Needed for `npm install`, for the speech service, and once for the MediaPipe hand model |
+| Node.js | Version 18.18 or newer (20 LTS recommended). Download from https://nodejs.org |
+| Browser | **Google Chrome** or **Microsoft Edge** (required for Web Speech API and MediaPipe WebAssembly) |
+| Hardware | Microphone and Webcam |
+| Network | Required for initial package installation, Web Speech service, and CDN model loading |
 
-## 2. Install and run
+---
 
-Open a terminal inside the `signbridge` folder and run:
+## 2. Installation & Quick Start
+
+Open a terminal inside the `signbridge` directory and execute:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open **http://localhost:3000** in Chrome or Edge.
-When the browser asks for **microphone** or **camera** permission, click **Allow**.
+Open **http://localhost:3000** in your browser. When prompted, grant **microphone** and **camera** permissions.
 
-> The microphone and camera only work on `http://localhost` or on an `https://` website.
-> If you open the app with a network address like `http://192.168.x.x:3000`, the browser will block them.
+> **Note on Permissions:** Camera and microphone APIs require a secure context (`http://localhost` or `https://`).
 
-Build the final version (optional):
+To build for production:
 
 ```bash
 npm run build
 npm start
 ```
 
-## 3. Project structure
+---
+
+## 3. Project Architecture
 
 ```text
 signbridge/
 ├── public/
-│   └── logo.png               App logo
+│   ├── logo.png                        App logo
+│   ├── character-head.png              The character's face (cropped from avatar-character.png)
+│   └── avatar-character.png            Original character artwork (source of the face)
 ├── src/
-│   ├── app/                   Pages (each folder = one web address)
-│   │   ├── layout.js          Wraps every page (navbar, theme)
-│   │   ├── globals.css        Palette, buttons, cards, chips (all the custom CSS)
-│   │   ├── page.js            Home page          →  /
-│   │   ├── dashboard/page.js  Dashboard          →  /dashboard
-│   │   ├── speech/page.js     Speech-to-Text     →  /speech
-│   │   ├── sign/page.js       Sign Recognition   →  /sign
-│   │   ├── classroom/page.js  Live Classroom     →  /classroom
-│   │   └── history/page.js    Saved transcripts  →  /history
-│   └── components/            Reusable building blocks
-│       ├── Navbar.jsx         Top bar, logo, dark/light switch, mobile menu
-│       ├── Sidebar.jsx        Dashboard navigation
-│       ├── FeatureCard.jsx    Rounded feature card
-│       ├── SpeechToText.jsx   Microphone + Web Speech API
-│       ├── SignRecognition.jsx  Webcam + MediaPipe + TensorFlow.js
-│       └── CaptionBox.jsx     Caption panel + LocalStorage helper functions
-├── package.json               Libraries and commands
-├── next.config.mjs            Next.js settings
-├── tailwind.config.js         Palette colours, fonts, dark mode = "class"
-└── postcss.config.mjs         Needed by Tailwind
+│   ├── app/                            Next.js App Router Pages
+│   │   ├── layout.js                   Global layout, fonts (Fraunces & DM Sans), theme
+│   │   ├── globals.css                 Accessibility-focused 70/20/10 palette styles
+│   │   ├── page.js                     Landing page with feature showcase
+│   │   ├── dashboard/page.js           Unified navigation & recent transcripts
+│   │   ├── speech-to-sign/page.js      Speech to ISL Translation Page
+│   │   ├── sign-recognition/page.js    Sign Recognition Page
+│   │   ├── live-communication/page.js  Two-Way Live Communication Page
+│   │   └── history/page.js             Local Transcript History
+│   ├── components/                     Reusable UI & AI Components
+│   │   ├── Navbar.jsx                  Global top bar, dark mode switch, mobile menu
+│   │   ├── Sidebar.jsx                 Left navigation sidebar
+│   │   ├── FeatureCard.jsx             Landing page card component
+│   │   ├── CaptionBox.jsx              Shared transcript viewer & history manager
+│   │   ├── ISLAvatar.jsx               Playback UI + animation loop for the signing character
+│   │   ├── SpeechToSign.jsx            Two-column Speech-to-ISL interface
+│   │   ├── SignRecognition.jsx         Camera + sentence builder + speech (uses useSignCamera)
+│   │   ├── SignTrainer.jsx             Train panel: record, check accuracy, export / import signs
+│   │   └── LiveCommunication.jsx       Concurrent two-way communication bridge
+│   └── lib/                            AI Engine & Domain Logic
+│       ├── islDictionary.js            150+ ISL signs, grammar reordering (SOV)
+│       ├── islFingerSpelling.js        ISL alphabet (A-Z, 0-9) geometric landmark rules
+│       ├── signLanguageAI.js           Text -> ISL (speech-to-sign) + re-exports of the recognition modules
+│       ├── handFeatures.js             Hand shape / orientation / motion numbers, smoothing, quality gate
+│       ├── signClassifier.js           Trained-sign matcher (k-NN + DTW), built-in starter signs, accuracy test
+│       ├── signRecognizer.js           Steady-hand pipeline: quality gate, voting, one-sign-one-time, motion cutting
+│       ├── sentenceBuilder.js          ISL signs -> correct English / Hindi sentence (+ alternatives)
+│       ├── islLexicon.js               Word list: nouns, verbs, adjectives with English and Hindi forms
+│       ├── useSignCamera.js            React hook: webcam + tracker + recognizer (used by 2 pages)
+│       ├── characterLayout.js          Shared measurements of the character (arm lengths, signing space)
+│       ├── characterRig.js             The character itself: body, arms, hands, fingers (SVG, framework-free)
+│       ├── signPoses.js                Turns a sign into hand positions, orientation and motion
+│       ├── handShapes.js               Finger bends for every hand shape and every fingerspelling letter
+│       └── holisticTracker.js          MediaPipe HandLandmarker wrapper (GPU/CPU, frame de-duplication, brightness)
+├── package.json                        Project dependencies
+├── next.config.mjs                     Next.js configuration
+├── tailwind.config.js                  Tailwind CSS configuration
+└── postcss.config.mjs                  PostCSS configuration
 ```
 
-## 3b. Colour palette and design
+---
 
-The site uses three colours, following a 70 / 20 / 10 rule.
+## 4. AI & Recognition Architecture
 
-| Colour | Hex | Tailwind name | Share | Used for |
-|--------|-----|---------------|-------|----------|
-| White | `#FFFFFF` | `white` | 70% | Page backgrounds and cards |
-| Grey | `#D1D5DB` | `fog` | 20% | Borders, panels and secondary sections |
-| Black | `#171717` | `ink` | 10% | Headings, buttons and navigation |
+### A. Speech-to-ISL Translation
+- **Input:** Captured via Web Speech API in English (India/US) or Hindi.
+- **Syntactic Transformation:** Natural English/Hindi statements are parsed and reordered according to Indian Sign Language (ISL) grammar rules (Topic-Comment / Subject-Object-Verb). Articles and copulas ("is", "are", "the") are omitted.
+- **Visual Synthesis:** The `ISLAvatar` component shows one character. Its face comes from `public/character-head.png`; its body, arms and hands are drawn and animated in `characterRig.js`. Unsupported vocabulary falls back to ISL fingerspelling.
 
-Dark mode flips the same colours: black backgrounds with white and grey text.
+#### How the character signs (only the character's own hands move)
+1. `signPoses.js` reads a sign from the dictionary (hand shape, hand position, movement text) and builds a timeline of poses. A pose says where each palm is, how it is turned (palm towards you, back of hand, edge-on), and how bent every finger is.
+2. `handShapes.js` holds the finger bends for each hand shape name (`open`, `fist`, `point`, `v-shape` ...) and for each fingerspelling letter, read from `islFingerSpelling.js`.
+3. `characterRig.js` takes each pose and solves the arm like a real arm: the shoulder is fixed, and the elbow is calculated so the wrist reaches the hand. Then each finger is bent joint by joint (knuckle, middle, tip) and the thumb can reach a fingertip (for the O, F and number shapes).
+4. Repeating movements written in the dictionary ("wave", "circular", "tap", "shake", "alternate") are added on top, and the character glides from one sign to the next.
 
-Small human touches: warm serif headings (Fraunces), chunky buttons that press down,
-slightly tilted cards, a hand-drawn underline on the home page and a soft dotted paper background.
-To change a colour, edit it once in `tailwind.config.js` (and the matching hex values in `globals.css`).
+Nothing else is drawn over the character: no separate hand, no arrows or badges.
 
-## 4. How to use it
+**Honest limits:** the hand positions and shapes come from the dictionary in `islDictionary.js`, and the movement is an approximation. It is a teaching and communication aid, not a certified Indian Sign Language reproduction. Please check the signs with ISL users or an interpreter before relying on them. The character does not use facial expressions or body movement, which real sign languages also use.
 
-1. **Home** – read about the project and press **Get Started**.
-2. **Dashboard** – use the three buttons: Start Classroom, Speech-to-Text, Sign Recognition. Your recent transcripts are listed below.
-3. **Speech-to-Text** – press **Start recording** and speak. Words appear live; each finished sentence is added to the transcript. Use **A- / A+** to change text size, then **Save**, **Copy**, **Download** or **Clear**.
-4. **Sign Recognition** – press **Start camera**, keep one hand in view, and show a gesture.
-5. **Live Classroom** – start both the microphone and the camera. Speech (blue label) and sign (purple label) captions share one list with timestamps. Press **Save** to keep the session.
-6. **History** – **View**, **Download** or **Delete** saved transcripts. They are stored in your browser (LocalStorage), so no server or login is needed.
+To use a different face, replace `public/character-head.png` (232 x 276 px, transparent background, fading out at the bottom).
 
-## 5. How sign recognition works (simple explanation)
+### B. Sign-to-Text & Speech Recognition
 
-1. The webcam video is read frame by frame.
-2. **MediaPipe HandLandmarker** finds the hand and returns **21 points** (wrist, finger joints, finger tips). You can see them drawn on the video.
-3. The 21 points are classified in one of two ways. Use the **Recognition method** switch to choose:
-   - **Built-in gestures** – simple rules, for example "is each finger up or down?". Supported gestures: ✋ Open palm, ✊ Fist, ✌️ Peace, 👍 Thumbs up, 🤟 I love you.
-   - **My trained model** – a small **TensorFlow.js neural network** that you train yourself (see below).
-4. A gesture must stay the same for about 8 frames before it is accepted. This stops flickering.
-5. The accepted gesture is added to the captions as text **and spoken aloud** through your speaker (browser SpeechSynthesis). Use the green **Speaking gestures aloud** button to turn the voice on or off. Your choice is remembered.
+**Pipeline (every camera frame):**
+1. **Quality gate** - hand too small, too big or partly outside the picture is ignored, and the screen says what to fix ("move closer", "add light").
+2. **Smoothing** - the shaking of the 21 points is reduced.
+3. **Steady check** - the hand speed and finger change are measured. While the hand is moving between signs nothing is classified. This removes most random letters.
+4. **Voting** - the same sign must win in at least 80% of the frames for about 0.55 s (the "Hold" bar on screen).
+5. **Confidence** - the pose must be close to the trained pose AND clearly better than the next sign.
+6. **One sign, one time** - holding a sign adds it once. Lower or move the hand to repeat it.
+7. **Moving signs** - when moving signs are trained, the movement is cut out of the video and compared with Dynamic Time Warping (speed differences do not matter).
 
-   In the Live Classroom the microphone ignores the app's own voice, so spoken gestures are not captioned twice. For the best result use headphones or keep the volume moderate.
+**Features:** finger joint angles, fingertip distances, finger spread, palm direction and 21 normalised points. They do not change with hand size, distance from the camera or screen position. Left hands are mirrored so one training fits both hands.
 
-If no hand is visible, nothing is shown. The app never makes up results.
+**Sentence builder:** `buildSentence()` joins fingerspelled letters into words (with "did you mean?" fixes), finds the sentence type, reorders ISL (topic-comment / SOV) into English, conjugates verbs and adds do/does/did, "not", articles and "to". Examples:
 
-### Train your own gestures with TensorFlow.js
+| Signs (ISL order) | English |
+|---|---|
+| YOUR NAME WHAT | What is your name? |
+| WATER WANT | I want water. |
+| TOMORROW SCHOOL I GO | I will go to school tomorrow. |
+| TEACHER MEET WANT | I want to meet the teacher. |
+| CLASS START WHEN | When does the class start? |
+| BOOK OPEN | Open the book. |
 
-On the **Sign Recognition** page, scroll to **Train your own gestures**:
+### C. How to train (recommended before a demo)
+1. Open **Sign Recognition**, press **Start Camera**, then **Train your signs**.
+2. Type a sign name (pick from the list so the sentence builder knows the word), choose **Still** or **Moving**, press **Record**, wait for 3-2-1 and show the sign.
+3. Record each sign **3 times** (still) or **5 times** (moving), slightly closer, further and tilted each time.
+4. Press **Check accuracy**. If two signs are "mixed up", make their hand shapes more different and record them again.
+5. Tick **Use only my trained signs** for the highest accuracy. Use **Export** to keep a backup file.
+Training is stored in this browser and is also used on the **Live** page.
 
-1. Press **Start camera**.
-2. Type a gesture name (for example `Hello`), show the gesture and press **Record 40 samples**. Move and turn your hand slightly while it records.
-3. Repeat for at least **two** different gestures (20+ samples each; more is better).
-4. Press **Train model**. It takes a few seconds, and the app shows the test accuracy.
-5. The app switches to **My trained model** automatically. The model is saved in your browser, so it is still there after you refresh.
+### D. Honest limits
+- No camera system can promise 100% error-free recognition. This version removes the main causes of errors (guessing while moving, weak matches, flicker) and lets you train for your own hands. Always look at the sentence before relying on it; you can edit it.
+- The built-in starter signs are simple hand shapes only (B, V, L, Y, W, 5 ..., Hello, Peace, Good ...). Look-alike letters (A, S, E, M, N, T ...) must be trained.
+- Real ISL also uses face, head and body movement. Only hands are read here, so question marks and emotions need the "?" sign or editing.
+- The Hindi sentence is approximate (masculine forms are used). Check it before using it.
+- The pretrained model is not included: training data must come from your own camera.
 
-The neural network has 63 inputs (21 points × x, y, z), two small hidden layers (32 and 16 neurons) and one output per gesture.
+---
 
-## 6. Troubleshooting
+## 5. Design System
 
-| Problem | Fix |
-|---------|-----|
-| "Permission denied" for microphone or camera | Click the lock icon in the address bar → allow → press Start again. |
-| Speech recognition not supported | Use Google Chrome or Microsoft Edge. Firefox does not support it. |
-| "Cannot reach the speech service" | Check your internet. Chrome sends audio to Google for recognition. |
-| "Could not load the hand-detection model" | Check your internet. The MediaPipe model is downloaded once when you first press Start camera. |
-| No sound when a gesture is detected | Check the green voice button is on, your speaker volume is up, and the tab is not muted. Use Chrome or Edge. |
-| Gesture is not recognized | Use good light, keep one hand fully in view, face the palm to the camera, and keep fingers clearly apart or clearly closed. Or train your own model. |
-| Camera or mic blocked on a phone | Use `https://` (for example after deploying) or `localhost`. |
-
-## 7. Test checklist (before your presentation)
-
-- [ ] All links work: Home, Dashboard, Speech, Sign, Classroom, History.
-- [ ] Speech: Start → speak → text appears → Copy / Download / Clear work.
-- [ ] Sign: Start camera → hand skeleton is drawn → gesture text appears.
-- [ ] Classroom: speech and sign captions appear in one list with times.
-- [ ] Save a transcript → it shows on Dashboard and History → View and Delete work.
-- [ ] Deny the microphone / camera permission once → a clear error message appears.
-- [ ] Dark mode switch works; the page looks good at phone width.
-
-## 8. Important limits (be honest in your presentation)
-
-- SignBridge recognizes a **small set of hand shapes**. It is **not** a complete sign-language translator. Real sign languages also use movement, facial expression and grammar.
-- The built-in rules were designed for one hand, shown upright to the camera. Accuracy depends on light and camera quality.
-- Speech recognition is provided by the browser and usually needs internet. Accuracy depends on the microphone, accent and noise.
-- LocalStorage is limited (about 5 MB) and only exists in one browser on one device.
-
-## 9. Ideas for future work
-
-- Add movement-based signs by classifying sequences of frames (for example with an LSTM).
-- Train a model on a public sign-language dataset such as ISL or ASL alphabets.
-- Add speaker names, translation to other languages, or a teacher / student login.
-#   S i g n - B r i d g e  
- 
+The application strictly follows an accessibility-focused **70 / 20 / 10** palette:
+- **70% White (`#FFFFFF`):** Page backgrounds and clean cards.
+- **20% Grey / Fog (`#D1D5DB`):** Borders, well containers, and secondary interactive elements.
+- **10% Black / Ink (`#171717`):** Primary headings, buttons, and navigation accents.
+- **Dark Mode Support:** Reversible high-contrast palette toggleable system-wide.

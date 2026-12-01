@@ -8,9 +8,9 @@ import { Moon, Sun, Menu, X } from "lucide-react";
 const links = [
   { href: "/", label: "Home" },
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/speech", label: "Speech" },
-  { href: "/sign", label: "Sign" },
-  { href: "/classroom", label: "Classroom" },
+  { href: "/speech-to-sign", label: "Speech to Sign" },
+  { href: "/sign-recognition", label: "Sign Recognition" },
+  { href: "/live-communication", label: "Live Mode" },
   { href: "/history", label: "History" },
 ];
 
@@ -37,7 +37,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 border-b border-fog bg-white/90 backdrop-blur dark:border-white/10 dark:bg-ink/90">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight" onClick={() => setOpen(false)}>
-          <Image src="/logo.png" alt="" width={60} height={60} priority className="rounded-xl" />
+          <Image src="/logo.png" alt="" width={36} height={36} priority className="rounded-xl" />
           <span className="text-ink dark:text-white">
             Sign<span className="text-ink/70 dark:text-fog">Bridge</span>
           </span>

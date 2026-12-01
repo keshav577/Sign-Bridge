@@ -1,9 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Captions, Hand, History, Mic, Moon, Type, Heart } from "lucide-react";
+import { ArrowRight, History, Moon, Type, Heart, Languages, MessageSquare, Radio } from "lucide-react";
 import FeatureCard from "../components/FeatureCard";
 
-const techStack = ["Next.js", "React", "JavaScript", "Tailwind CSS", "Web Speech API", "MediaPipe", "TensorFlow.js", "LocalStorage"];
+const techStack = ["Next.js", "React", "JavaScript", "Tailwind CSS", "Web Speech API", "MediaPipe", "SVG animation", "LocalStorage"];
 
 // The palette, shown at the bottom of the page as a little "made with" strip
 const swatches = [
@@ -32,18 +32,18 @@ export default function HomePage() {
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 py-14 sm:px-6 md:grid-cols-2 md:py-24">
           <div>
             <p className="text-lg font-semibold text-ink/70 dark:text-fog">
-              Hello, classroom <span className="inline-block origin-bottom-right animate-pulse">👋</span>
+              Hello, everyone <span className="inline-block origin-bottom-right animate-pulse">👋</span>
             </p>
             <h1 className="mt-3 text-5xl font-black leading-[1.05] sm:text-6xl lg:text-7xl">
-              Every classroom voice,{" "}
+              Every voice and every sign,{" "}
               <span className="relative inline-block whitespace-nowrap text-ink dark:text-white">
                 understood.
                 <Squiggle />
               </span>
             </h1>
             <p className="mt-8 max-w-xl text-lg leading-8 text-ink/80 dark:text-fog">
-              SignBridge is a classroom helper for deaf and hard-of-hearing students. It turns the teacher&apos;s speech into live captions and
-              recognizes a few hand gestures through the webcam, so nobody has to miss the lesson.
+              SignBridge connects hearing and deaf people. An animated character signs what you say in Indian Sign Language, and the webcam
+              recognizes signs and speaks them aloud, so both sides can follow the conversation.
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
               <Link href="/dashboard" className="btn-primary px-7 py-3 text-lg">
@@ -60,21 +60,21 @@ export default function HomePage() {
             <Image src="/logo.png" alt="SignBridge logo" width={64} height={64} priority className="absolute -left-3 -top-8 z-10 -rotate-6 rounded-2xl shadow-soft" />
             <div className="sticky-note overflow-hidden">
               <div className="flex items-center justify-between bg-ink px-6 py-4 text-white">
-                <p className="text-sm font-bold uppercase tracking-wider text-fog">Live classroom captions</p>
+                <p className="text-sm font-bold uppercase tracking-wider text-fog">Live translation</p>
                 <span className="flex items-center gap-2 text-xs font-bold text-fog/80">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-fog" /> LIVE
                 </span>
               </div>
               <div className="space-y-5 p-6">
                 <div>
-                  <span className="chip chip-speech">Speech</span>
+                  <span className="chip chip-speech">Speech→Sign</span>
                   <p className="mt-2 font-display text-2xl font-bold leading-snug">Please open your books to page twelve.</p>
                 </div>
                 <div>
-                  <span className="chip chip-sign">Sign</span>
-                  <p className="mt-2 font-display text-2xl font-bold leading-snug">Thumbs up 👍</p>
+                  <span className="chip chip-sign">Sign Recognition</span>
+                  <p className="mt-2 font-display text-2xl font-bold leading-snug">Thank you</p>
                 </div>
-                <p className="muted text-xs">An example of how captions look. Real captions come from your microphone and webcam.</p>
+                <p className="muted text-xs">An example of how the log looks. Real entries come from your microphone and webcam.</p>
               </div>
             </div>
           </div>
@@ -86,15 +86,15 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <p className="eyebrow">what&apos;s inside</p>
-            <h2 className="mt-2 text-4xl font-extrabold">Simple tools for an inclusive classroom</h2>
+            <h2 className="mt-2 text-4xl font-extrabold">Simple tools for two-way communication</h2>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <FeatureCard tilt={-0.8} icon={Mic} title="Speech-to-Text" description="Speak into the microphone and read live captions. Copy, clear or download the text." href="/speech" action="Open speech tool" />
-            <FeatureCard tilt={0.6} icon={Hand} title="Sign Recognition" description="The webcam finds your hand and recognizes supported gestures. You can even train your own." href="/sign" action="Open camera tool" />
-            <FeatureCard tilt={-0.5} icon={Captions} title="Live Classroom" description="Speech and sign results appear together in one caption panel with timestamps." href="/classroom" action="Start classroom" />
-            <FeatureCard tilt={0.7} icon={History} title="Transcript History" description="Save transcripts in your browser, view them later or delete them." href="/history" action="View history" />
-            <FeatureCard tilt={-0.6} icon={Type} title="Large, Readable Text" description="Captions use big text, and you can make them even larger with one click." />
-            <FeatureCard tilt={0.5} icon={Moon} title="Light and Dark Mode" description="Switch themes for bright classrooms or dim rooms. Works on phones, tablets and laptops." />
+            <FeatureCard tilt={0.7} icon={History} title="Transcript History" description="Save your conversations in your browser, view them later or delete them." href="/history" action="View history" />
+            <FeatureCard tilt={-0.6} icon={Type} title="Large, Readable Text" description="The conversation log uses big text, and you can make it even larger with one click." />
+            <FeatureCard tilt={0.5} icon={Moon} title="Light and Dark Mode" description="Switch themes for bright rooms or dim rooms. Works on phones, tablets and laptops." />
+            <FeatureCard tilt={-0.7} icon={Languages} title="Speech to Sign" description="Speak into the microphone and watch the AI translate your words into Indian Sign Language animations." href="/speech-to-sign" action="Try Speech to Sign" />
+            <FeatureCard tilt={0.8} icon={MessageSquare} title="Sign Recognition" description="Perform sign language in front of the webcam and hear the translated speech through the speaker." href="/sign-recognition" action="Try Sign Recognition" />
+            <FeatureCard tilt={-0.4} icon={Radio} title="Live Communication" description="Two-way real-time bridge between hearing and deaf people. Speak and sign on the same screen." href="/live-communication" action="Start Live Mode" />
           </div>
         </div>
       </section>
@@ -107,13 +107,14 @@ export default function HomePage() {
             <h2 className="text-4xl font-extrabold">Why we made SignBridge</h2>
           </div>
           <p className="mt-5 text-lg leading-8 text-ink/80 dark:text-fog">
-            In many classrooms, deaf and hard-of-hearing students miss parts of the lecture. SignBridge is a college project that asks a simple
-            question: what can ordinary web technology do about it? The browser listens to the teacher and writes captions. The webcam watches for a few
-            hand gestures and writes them down too. Everything runs in your browser, and transcripts stay on your own device.
+            Deaf and hard-of-hearing people often cannot follow a spoken conversation, and many hearing people do not know sign language.
+            SignBridge is a college project that asks a simple question: what can ordinary web technology do about it? The browser listens to
+            you and an animated character signs your words in Indian Sign Language. The webcam watches the signer&apos;s hands, recognizes the
+            signs and speaks them aloud. Everything runs in your browser, and saved conversations stay on your own device.
           </p>
           <p className="mt-6 rounded-2xl border-l-4 border-ink dark:border-fog bg-fog/30 p-5 text-sm leading-6 text-ink dark:bg-ink dark:text-fog">
-            <strong className="font-display text-base">An honest note:</strong> SignBridge recognizes a small set of hand shapes. It is not a full
-            sign-language translator, because real sign languages also use movement, facial expressions and grammar.
+            <strong className="font-display text-base">An honest note:</strong> SignBridge covers a limited vocabulary and its signing and recognition are approximate. It is not a full
+            sign-language translator, because real sign languages also use facial expressions, body movement and grammar.
           </p>
           <h3 className="mt-10 text-xl font-bold">Built with</h3>
           <ul className="mt-3 flex flex-wrap gap-2">
@@ -136,7 +137,7 @@ export default function HomePage() {
             <span key={s.hex} title={`${s.name} ${s.hex}`} className="h-6 w-6 rounded-full ring-2 ring-white/20" style={{ background: s.hex }} />
           ))}
         </div>
-        <p className="mt-4 text-sm text-fog/60">SignBridge · Classroom accessibility project</p>
+        <p className="mt-4 text-sm text-fog/60">SignBridge · Sign language communication project</p>
       </footer>
     </main>
   );

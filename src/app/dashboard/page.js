@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Mic, Hand, Captions, FileText } from "lucide-react";
+import { FileText, Languages, MessageSquare, Radio } from "lucide-react";
 import Sidebar from "../../components/Sidebar";
 import { loadHistory } from "../../components/CaptionBox";
 
@@ -24,18 +24,18 @@ export default function DashboardPage() {
         {/* Welcome banner with the 3 main buttons */}
         <section className="relative overflow-hidden rounded-3xl bg-ink p-6 text-white shadow-soft sm:p-8">
           <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-          <p className="relative text-sm font-bold uppercase tracking-wider text-fog">Good to see</p>
+          <p className="relative text-sm font-bold uppercase tracking-wider text-fog">Good to see you again</p>
           <h1 className="relative mt-2 text-3xl font-extrabold !text-white sm:text-4xl">Welcome to SignBridge</h1>
-          <p className="relative mt-2 max-w-xl text-fog/80">Make your classroom easier to follow. Pick a tool to begin.</p>
+          <p className="relative mt-2 max-w-xl text-fog/80">Translate speech into sign language and signs into speech. Pick a tool to begin.</p>
           <div className="relative mt-6 flex flex-wrap gap-3">
-            <Link href="/classroom" className="inline-flex items-center gap-2 rounded-2xl bg-fog px-5 py-3 font-bold text-ink transition hover:bg-white">
-              <Captions size={19} /> Start Classroom
+            <Link href="/live-communication" className="inline-flex items-center gap-2 rounded-2xl bg-fog px-5 py-3 font-bold text-ink transition hover:bg-white">
+              <Radio size={19} /> Live Communication
             </Link>
-            <Link href="/speech" className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white ring-2 ring-white/25 transition hover:bg-white hover:text-ink hover:ring-white">
-              <Mic size={19} /> Speech-to-Text
+            <Link href="/speech-to-sign" className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white ring-2 ring-white/25 transition hover:bg-white hover:text-ink hover:ring-white">
+              <Languages size={19} /> Speech to Sign
             </Link>
-            <Link href="/sign" className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white ring-2 ring-white/25 transition hover:bg-white hover:text-ink hover:ring-white">
-              <Hand size={19} /> Sign Recognition
+            <Link href="/sign-recognition" className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 font-bold text-white ring-2 ring-white/25 transition hover:bg-white hover:text-ink hover:ring-white">
+              <MessageSquare size={19} /> Sign Recognition
             </Link>
           </div>
         </section>
