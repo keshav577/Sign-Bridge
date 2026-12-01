@@ -5,23 +5,6 @@ import { useSignCamera } from "../lib/useSignCamera";
 import { buildSentence } from "../lib/sentenceBuilder";
 import SignTrainer from "./SignTrainer";
 
-/* =====================================================================
-   SignRecognition
-   Webcam -> recognised signs -> correct sentence -> spoken aloud.
-
-   What happens, step by step:
-     1. useSignCamera reads the webcam and finds your hands (MediaPipe).
-     2. The recognizer only accepts a sign when your hand is HELD STILL
-        and the match is clear (no guessing while your hand is moving).
-     3. Every accepted sign is added to the "word chips" list.
-     4. buildSentence() puts the words into a correct English / Hindi sentence.
-     5. When you stop signing for ~2 seconds, the sentence is spoken.
-        You can also edit it, pick another meaning, or press Speak.
-
-   Props:
-     onRecognized(text) - called each time a sentence is spoken / sent
-   ===================================================================== */
-
 const PAUSE_NOTE = "Lower your hand for 2 seconds to finish the sentence.";
 
 export default function SignRecognition({ onRecognized }) {
