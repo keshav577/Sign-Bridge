@@ -4,16 +4,6 @@ import { Mic, MicOff, CircleAlert, Languages, ArrowRight, Radio, Volume2 } from 
 import ISLAvatar from "./ISLAvatar";
 import { processTextToISL } from "../lib/signLanguageAI";
 
-/* =====================================================================
-   SpeechToSign
-   News-Channel Style Word-by-Word Speech to ISL Translation.
-   Captures voice input, translates in real-time word by word, and displays
-   the fictional character interpreter signing each word in sync.
-
-   Props:
-     onTranslated(resultText) - callback triggered when translation completes
-   ===================================================================== */
-
 const LANGUAGES = [
   { code: "en-IN", label: "English (India)" },
   { code: "en-US", label: "English (US)" },
