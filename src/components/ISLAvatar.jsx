@@ -4,25 +4,6 @@ import { Play, Pause, RotateCcw, SkipForward, SkipBack, Tv, Maximize2, Minimize2
 import { createCharacter } from "../lib/characterRig";
 import { buildTimeline, poseAt, motionOffsets, lerpPose, clonePose, REST_POSE, signDuration } from "../lib/signPoses";
 
-/* =====================================================================
-   ISLAvatar
-   A signing character. The character's OWN arms, wrists and fingers move to
-   form every sign. There is no separate hand floating over the picture.
-
-   How it works
-     signs (from processTextToISL)
-        -> signPoses.js   turns each sign into hand positions + finger bends
-        -> characterRig.js solves the shoulder-elbow-wrist chain and bends
-                           every finger joint of the drawn character
-
-   Props
-     signs      array of sign items { word, type, signingInstructions, animationKeyframes }
-     isPlaying  optional. When false the character holds still
-     onComplete called when the last sign has been shown
-     speed      starting playback speed (default 1)
-     liveWord   word currently heard from the microphone (shown while waiting)
-   ===================================================================== */
-
 const SPEEDS = [
   { label: "0.75x", value: 0.75 },
   { label: "1x", value: 1.0 },
