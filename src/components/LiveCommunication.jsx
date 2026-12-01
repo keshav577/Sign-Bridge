@@ -6,18 +6,6 @@ import { processTextToISL } from "../lib/signLanguageAI";
 import { buildSentence } from "../lib/sentenceBuilder";
 import { useSignCamera } from "../lib/useSignCamera";
 
-/* =====================================================================
-   LiveCommunication
-   Full two-way communication bridge uniting hearing and deaf users
-   simultaneously on one real-time interface.
-
-   SECTION A: Hearing Person (Mic -> Text -> ISL Avatar)
-   SECTION B: Deaf Person (Webcam -> Sign Recognition -> Text -> TTS)
-
-   Props:
-     onMessage(source, text) - callback logging conversation turns
-   ===================================================================== */
-
 export default function LiveCommunication({ onMessage }) {
   const onMessageRef = useRef(onMessage);
 
