@@ -2,14 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy, Trash2, Download, Save, Check } from "lucide-react";
 
-/* =====================================================================
-   Small helper functions shared by many pages.
-   They are kept in this file so the project keeps the simple folder
-   structure. They only touch LocalStorage when they are CALLED
-   (inside an event handler or useEffect), never while the page is
-   being rendered on the server.
-   ===================================================================== */
-
 const HISTORY_KEY = "signbridge-history";
 
 // A simple unique id (crypto.randomUUID does not work on plain http pages)
