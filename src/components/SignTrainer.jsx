@@ -4,26 +4,6 @@ import { Circle, Square, Trash2, Undo2, Download, Upload, ShieldCheck, CircleAle
 import { normalizeLabel, labelType, STATIC_MIN_SAMPLES, MOTION_MIN_SEQS, NEEDS_TRAINING_LETTERS } from "../lib/signClassifier";
 import { getTrainableWords } from "../lib/islLexicon";
 
-/* =====================================================================
-   SignTrainer
-   Lets the user TEACH the camera their own signs. This is what makes
-   recognition accurate: the app learns from YOUR hands, YOUR camera and
-   YOUR lighting.
-
-   How it works (simple version):
-     1. Type the name of the sign (a word like "WATER" or a letter like "A").
-     2. Choose "Still sign" (hold the hand shape) or "Moving sign" (do the movement).
-     3. Press Record, wait for 3-2-1, then show the sign.
-     4. Repeat 3 times, a little closer / further / tilted each time.
-     5. Press "Check accuracy" to see if any two signs look too similar.
-
-   Props:
-     model          the shared SignModel (saved in this browser)
-     recognizerRef  ref to the SignRecognizer that is reading the camera
-     running        true when the camera is on
-     modelVersion   a number that changes when the model changes (to re-draw)
-   ===================================================================== */
-
 export default function SignTrainer({ model, recognizerRef, running, modelVersion }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("static"); // "static" or "motion"
