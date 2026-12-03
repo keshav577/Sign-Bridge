@@ -131,6 +131,21 @@ export default function HomePage() {
       </section>
 
       <footer className="bg-ink py-10 text-center">
+
+
+            <div className="mt-6 text-center">
+              <h3 className="text-white text-lg font-semibold">
+                Contact Us
+              </h3>
+              <p className="text-gray-400 mt-2">
+                Have questions or suggestions? We'd love to hear from you.
+              </p>
+              <a href="mailto:your-email@example.com" className="text-gray-300 hover:text-white underline mt-2 inline-block">
+                Get in Touch
+              </a>
+            </div>
+
+      
         <p className="font-display text-2xl font-bold text-white">Made with care for every student</p>
         <div className="mt-4 flex justify-center gap-2" aria-label="Colour palette">
           {swatches.map((s) => (
