@@ -140,9 +140,10 @@ export default function HomePage() {
               <p className="text-gray-400 mt-2">
                 Have questions or suggestions? We'd love to hear from you.
               </p>
-              <a href="mailto:your-email@example.com" className="text-gray-300 hover:text-white underline mt-2 inline-block">
+              <a href="mailto:keshavmaheshwari577@gmail.com" className="text-gray-300 hover:text-white underline mt-2 inline-block">
                 Get in Touch
               </a>
+              <br/>
             </div>
 
       
