@@ -5,12 +5,12 @@ import { escapeHtml } from "./validation";
 let transporter;
 
 export function emailConfigured() {
-  // Production: Resend API
-  if (process.env.RESEND_API_KEY) {
+  // Production: SendGrid API
+  if (process.env.SENDGRID_API_KEY) {
     return Boolean(process.env.EMAIL_FROM);
   }
 
-  // Local development: Gmail SMTP
+  // Local development: SMTP
   return Boolean(
     process.env.EMAIL_HOST &&
     process.env.EMAIL_USER &&
@@ -37,42 +37,72 @@ export function appUrl() {
   return url;
 }
 
-// One email function supporting Resend and SMTP.
-async function sendEmail({ from, to, subject, text, html, replyTo }) {
-  // Use Resend when an API key is configured.
-  if (process.env.RESEND_API_KEY) {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        text,
-        html,
-        ...(replyTo ? { reply_to: replyTo } : {}),
-      }),
-    });
+// Convert "Name <email@example.com>" into SendGrid format.
+function parseReplyTo(value) {
+  if (!value) return undefined;
 
-    const result = await response.json().catch(() => ({}));
+  const match = value.match(/^(.*?)\s*<([^<>]+)>$/);
+
+  if (match) {
+    return {
+      name: match[1].trim(),
+      email: match[2].trim(),
+    };
+  }
+
+  return { email: value.trim() };
+}
+
+// SendGrid API in production, SMTP locally.
+async function sendEmail({ from, to, subject, text, html, replyTo }) {
+  // Production: SendGrid HTTPS API
+  if (process.env.SENDGRID_API_KEY) {
+    const payload = {
+      personalizations: [
+        {
+          to: [{ email: to }],
+        },
+      ],
+      from: { email: from },
+      subject,
+      content: [
+        { type: "text/plain", value: text },
+        { type: "text/html", value: html },
+      ],
+      ...(replyTo ? { reply_to: parseReplyTo(replyTo) } : {}),
+    };
+
+    const response = await fetch(
+      "https://api.sendgrid.com/v3/mail/send",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.SENDGRID_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }
+    );
 
     if (!response.ok) {
-      console.error("[email] Resend API failed:", response.status, result);
+      const errorText = await response.text();
+
+      console.error(
+        "[email] SendGrid API failed:",
+        response.status,
+        errorText
+      );
+
       throw new Error(
-        `Email API failed (${response.status}): ${
-          result.message || result.name || "Unknown error"
-        }`
+        `SendGrid email failed (${response.status}). Check Render logs.`
       );
     }
 
-    console.log("[email] Email accepted by Resend:", result.id);
-    return result;
+    console.log("[email] Email accepted by SendGrid.");
+    return;
   }
 
-  // Otherwise use the existing SMTP configuration.
+  // Local development: Existing SMTP configuration
   if (!emailConfigured()) {
     throw new Error("Email service is not configured.");
   }
