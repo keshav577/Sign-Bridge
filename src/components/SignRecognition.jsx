@@ -1,9 +1,27 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, CameraOff, Volume2, VolumeX, Trash2, CircleAlert, Undo2, X, Sun, GraduationCap, Send } from "lucide-react";
+import { Camera, CameraOff, Circle, Timer, Volume2, VolumeX, Trash2, CircleAlert, Undo2, X, Sun, GraduationCap, Send } from "lucide-react";
 import { useSignCamera } from "../lib/useSignCamera";
+import { useSignRecording } from "../lib/useSignRecording";
 import { buildSentence } from "../lib/sentenceBuilder";
 import SignTrainer from "./SignTrainer";
+
+/* =====================================================================
+   SignRecognition
+   Webcam -> recognised signs -> correct sentence -> spoken aloud.
+
+   What happens, step by step:
+     1. useSignCamera reads the webcam and finds your hands (MediaPipe).
+     2. The recognizer only accepts a sign when your hand is HELD STILL
+        and the match is clear (no guessing while your hand is moving).
+     3. Every accepted sign is added to the "word chips" list.
+     4. buildSentence() puts the words into a correct English / Hindi sentence.
+     5. When you stop signing for ~2 seconds, the sentence is spoken.
+        You can also edit it, pick another meaning, or press Speak.
+
+   Props:
+     onRecognized(text) - called each time a sentence is spoken / sent
+   ===================================================================== */
 
 const PAUSE_NOTE = "Lower your hand for 2 seconds to finish the sentence.";
 
@@ -42,6 +60,8 @@ export default function SignRecognition({ onRecognized }) {
   }, [ttsMuted, autoSpeak, speakEach, speechLang, edited]);
 
   const cam = useSignCamera({ mode, onEvents: handleEvents });
+  // Recording lives here so the Record button can sit next to Start / Stop camera
+  const rec = useSignRecording({ getModel: () => cam.modelRef.current, recognizerRef: cam.recognizerRef, running: cam.running });
 
   useEffect(() => {
     return () => {
@@ -62,7 +82,7 @@ export default function SignRecognition({ onRecognized }) {
   function handleEvents(events) {
     for (const ev of events) {
       if (ev.type === "sign") {
-        const token = { id: `${ev.t}-${Math.random().toString(36).slice(2, 6)}`, text: ev.label, kind: ev.letter ? "letter" : ev.kind === "motion" ? "motion" : "word", conf: ev.confidence, t: ev.t };
+        const token = { id: `${ev.t}-${Math.random().toString(36).slice(2, 6)}`, text: ev.label, kind: ev.letter ? "letter" : ev.kind === "motion" ? "motion" : "word", conf: ev.confidence, t: ev.t, guess: !!ev.guess };
         const next = [...tokensRef.current, token];
         tokensRef.current = next;
         setTokens(next);
@@ -156,6 +176,12 @@ export default function SignRecognition({ onRecognized }) {
     if (next && "speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
+  // Top Record button: needs a sign name from the Train panel, so open it if the name is missing
+  function handleRecordClick() {
+    if (!rec.label) setShowTrainer(true);
+    rec.startRecording();
+  }
+
   const live = cam.live;
   const dark = live.brightness !== null && live.brightness < 55;
   const trainedCount = cam.modelRef.current ? cam.modelRef.current.getSummary().length : 0;
@@ -178,15 +204,41 @@ export default function SignRecognition({ onRecognized }) {
               <h2 className="text-xl font-bold">Sign Recognition Camera</h2>
               <p className="muted text-sm">Hold each sign still for about half a second.</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button onClick={cam.start} disabled={cam.running || cam.loading} className="btn-primary">
                 <Camera size={17} /> {cam.loading ? "Starting..." : "Start Camera"}
               </button>
               <button onClick={cam.stop} disabled={!cam.running && !cam.loading} className="btn-secondary">
                 <CameraOff size={17} /> Stop
               </button>
+              <button onClick={handleRecordClick} disabled={!cam.running || rec.busy} className="btn-primary" title="Record a training sample for the sign named in the Train panel">
+                <Circle size={16} /> {rec.busy ? "Recording..." : "Record"}
+              </button>
             </div>
           </div>
+
+          {/* one small line: record timer / status */}
+          {rec.busy && (
+            <div className="mt-2 flex items-center justify-end gap-2 text-xs font-semibold text-ink/70 dark:text-fog" role="status" aria-live="polite">
+              <Timer size={13} className="shrink-0" />
+              <span className="whitespace-nowrap">
+                {rec.countdown > 0 ? `Starting in ${rec.countdown}s` : `Recording "${rec.label}" · ${(rec.remaining ?? 0).toFixed(1)}s left`}
+              </span>
+              {rec.recording && rec.kind === "motion" && (
+                <button onClick={rec.stopRecording} className="underline">
+                  Finish
+                </button>
+              )}
+              <button onClick={() => rec.cancelAll()} className="underline">
+                Cancel
+              </button>
+            </div>
+          )}
+          {!rec.busy && !showTrainer && rec.message && (
+            <p role="status" className={`mt-2 text-right text-xs font-semibold ${rec.messageType === "error" ? "text-red-700 dark:text-red-300" : "text-ink/70 dark:text-fog"}`}>
+              {rec.message}
+            </p>
+          )}
 
           <div className={`relative mt-4 aspect-video overflow-hidden rounded-2xl bg-ink transition-all ${flash ? "ring-4 ring-yellow-400" : ""}`}>
             <video ref={cam.videoRef} muted playsInline className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
@@ -321,8 +373,9 @@ export default function SignRecognition({ onRecognized }) {
             <div className="well flex min-h-16 flex-wrap items-center gap-2 p-3">
               {tokens.length ? (
                 tokens.map((t) => (
-                  <span key={t.id} className="inline-flex items-center gap-1 rounded-xl bg-ink px-3 py-1.5 text-xs font-bold text-white shadow-sm dark:bg-white dark:text-ink">
+                  <span key={t.id} title={t.guess ? "Best guess: the camera was not fully sure. Remove it if it is wrong." : undefined} className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold shadow-sm ${t.guess ? "border-2 border-dashed border-ink bg-transparent text-ink dark:border-white dark:text-white" : "bg-ink text-white dark:bg-white dark:text-ink"}`}>
                     {t.text}
+                    {t.guess ? "?" : ""}
                     <button onClick={() => removeToken(t.id)} aria-label={`Remove ${t.text}`} className="rounded-full opacity-70 hover:opacity-100">
                       <X size={13} />
                     </button>
@@ -431,7 +484,7 @@ export default function SignRecognition({ onRecognized }) {
           <GraduationCap size={17} /> {showTrainer ? "Hide training panel" : `Train your signs (${trainedCount} trained) - improves accuracy`}
         </button>
       </div>
-      {showTrainer && <SignTrainer model={cam.modelRef.current} recognizerRef={cam.recognizerRef} running={cam.running} modelVersion={cam.modelVersion} />}
+      {showTrainer && <SignTrainer model={cam.modelRef.current} rec={rec} running={cam.running} modelVersion={cam.modelVersion} />}
     </div>
   );
 }

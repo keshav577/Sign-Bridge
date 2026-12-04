@@ -167,7 +167,8 @@ Training is stored in this browser and is also used on the **Live** page.
 
 ### D. Honest limits
 - No camera system can promise 100% error-free recognition. This version removes the main causes of errors (guessing while moving, weak matches, flicker) and lets you train for your own hands. Always look at the sentence before relying on it; you can edit it.
-- The built-in starter signs are simple hand shapes only (B, V, L, Y, W, 5 ..., Hello, Peace, Good ...). Look-alike letters (A, S, E, M, N, T ...) must be trained.
+- **Best guess mode (on by default):** when no sign is a clear match, the closest one is still added after a slightly longer hold (about 1.3x). Guessed signs appear as dashed chips with "?" so you can spot and remove them. A hand that fits no rule at all still gives no answer. Turn it off in the Train panel ("Give my best guess when unsure") if you prefer "not sure" over guessing.
+- Built-in signs (no training needed): words HELLO, HELP, GOOD, PEACE, YOU, OKAY, I LOVE YOU; letters A to Y except J (Fingerspelling mode) and the numbers 1, 3, 4, 5. They are simple hand-shape rules written from the ASL-style one-hand alphabet and have **not been measured on real hands**. The look-alike fists (A S E M N T) and G H K P Q R X are the least reliable; when two letters fit almost equally the app prefers to show "not sure" instead of guessing. **J and Z are drawn in the air**, so they cannot be built in: train them as Moving signs. Your own trained sign always replaces the built-in rule for the same name.
 - Real ISL also uses face, head and body movement. Only hands are read here, so question marks and emotions need the "?" sign or editing.
 - The Hindi sentence is approximate (masculine forms are used). Check it before using it.
 - The pretrained model is not included: training data must come from your own camera.
@@ -181,3 +182,18 @@ The application strictly follows an accessibility-focused **70 / 20 / 10** palet
 - **20% Grey / Fog (`#D1D5DB`):** Borders, well containers, and secondary interactive elements.
 - **10% Black / Ink (`#171717`):** Primary headings, buttons, and navigation accents.
 - **Dark Mode Support:** Reversible high-contrast palette toggleable system-wide.
+
+
+## Speech to Sign: live streaming and sentence queue
+
+- `src/lib/speechStabilizer.js`: turns the browser's constantly revised speech text into stable words. Each word is sent once, so the character never restarts from the first sign.
+- `src/lib/useSpeechStream.js`: microphone hook built on the stabilizer. Each spoken sentence has its own key.
+- `src/lib/signQueueState.js` and `src/lib/useSignQueue.js`: the sentence queue. One sentence plays at a time, the others wait in order.
+- `src/components/SignQueuePanel.jsx`: queue UI with "End & play next", Auto-play toggle, remove, clear and "sign again".
+- `ISLAvatar` takes `sentenceKey` and `open`. Signs added to the same sentence continue without restarting. When it runs out of signs while you are still speaking, the character waits and relaxes.
+- Typing no longer signs on every keystroke. Press Enter or Sign to add a sentence to the queue.
+- Speech fills the sentence box so you can edit it; press Sign (or Enter) to add it to the queue. Nothing is signed until then.
+
+## Accounts, MongoDB history and Contact Us
+
+See **BACKEND_SETUP.md** for the login system, password reset email, MongoDB Atlas setup, environment variables (`.env.example`) and deployment to Render.

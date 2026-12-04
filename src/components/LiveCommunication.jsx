@@ -1,23 +1,35 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Camera, CameraOff, Volume2, ArrowRight, User, CircleDot } from "lucide-react";
 import ISLAvatar from "./ISLAvatar";
 import { processTextToISL } from "../lib/signLanguageAI";
 import { buildSentence } from "../lib/sentenceBuilder";
 import { useSignCamera } from "../lib/useSignCamera";
+import { useSpeechStream } from "../lib/useSpeechStream";
+import { useSignQueue } from "../lib/useSignQueue";
+import SignQueuePanel from "./SignQueuePanel";
+import AutoScrollBox from "./AutoScrollBox";
+
+/* =====================================================================
+   LiveCommunication
+   Full two-way communication bridge uniting hearing and deaf users
+   simultaneously on one real-time interface.
+
+   SECTION A: Hearing Person (Mic -> Text -> ISL Avatar)
+   SECTION B: Deaf Person (Webcam -> Sign Recognition -> Text -> TTS)
+
+   Props:
+     onMessage(source, text) - callback logging conversation turns
+   ===================================================================== */
 
 export default function LiveCommunication({ onMessage }) {
   const onMessageRef = useRef(onMessage);
 
   // Hearing section state
-  const recognitionRef = useRef(null);
-  const wantListeningRef = useRef(false);
-  const restartTimerRef = useRef(null);
-  const [micListening, setMicListening] = useState(false);
-  const [speechInterim, setSpeechInterim] = useState("");
   const [hearingInput, setHearingInput] = useState("");
-  const [islSigns, setIslSigns] = useState([]);
   const [hearingTranscript, setHearingTranscript] = useState("");
+  const queue = useSignQueue();
+  const { appendSigns, close, enqueue, complete, skip, remove, clear, setAutoAdvance } = queue;
 
   // Deaf section state
   const tokensRef = useRef([]);
@@ -33,116 +45,41 @@ export default function LiveCommunication({ onMessage }) {
   });
 
   // -------------------------------------------------------------------
-  // Setup Speech Recognition (Hearing Person)
+  // Hearing person: microphone -> stable words -> sentence queue -> avatar
+  // Each word is signed once; a new sentence waits for the current one.
   // -------------------------------------------------------------------
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
+  const handleWords = useCallback(
+    ({ key, words }) => {
+      const chunk = words.join(" ");
+      appendSigns(key, chunk, processTextToISL(chunk, "en-IN").signs);
+    },
+    [appendSigns]
+  );
 
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = "en-IN";
+  const handleEnd = useCallback(
+    ({ key, text }) => {
+      close(key, text);
+      setHearingTranscript(text);
+      const res = processTextToISL(text, "en-IN");
+      onMessageRef.current?.("Hearing Person", `${text} → [ISL: ${res.islGloss}]`);
+    },
+    [close]
+  );
 
-    recognition.onresult = (event) => {
-      let partial = "";
-      let finalSentence = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        const text = result[0].transcript;
-        if (result.isFinal) {
-          finalSentence += text;
-        } else {
-          partial += text;
-        }
-      }
-
-      const active = (finalSentence || partial).trim();
-      setSpeechInterim(partial);
-
-      // Real-time word-by-word streaming for hearing section
-      if (active) {
-        const res = processTextToISL(active, "en-IN");
-        setIslSigns(res.signs);
-      }
-
-      if (finalSentence.trim()) {
-        const cap = finalSentence.trim();
-        setHearingTranscript(cap);
-        translateHearingSpeech(cap);
-      }
-    };
-
-    recognition.onend = () => {
-      setSpeechInterim("");
-      if (wantListeningRef.current) {
-        restartTimerRef.current = setTimeout(() => {
-          if (wantListeningRef.current) {
-            try {
-              recognition.start();
-            } catch {}
-          }
-        }, 200);
-      } else {
-        setMicListening(false);
-      }
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      wantListeningRef.current = false;
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      try {
-        recognition.abort();
-      } catch {}
-    };
-  }, []);
+  const speech = useSpeechStream({ lang: "en-IN", onWords: handleWords, onEnd: handleEnd });
+  const micListening = speech.listening;
+  const speechInterim = speech.interim;
 
   function toggleMic() {
-    if (micListening) {
-      wantListeningRef.current = false;
-      if (restartTimerRef.current) {
-        clearTimeout(restartTimerRef.current);
-        restartTimerRef.current = null;
-      }
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-        try {
-          recognitionRef.current.stop();
-        } catch {}
-      }
-      setMicListening(false);
-      setSpeechInterim("");
-    } else {
-      wantListeningRef.current = true;
-      if (restartTimerRef.current) {
-        clearTimeout(restartTimerRef.current);
-        restartTimerRef.current = null;
-      }
-      try {
-        recognitionRef.current?.start();
-        setMicListening(true);
-      } catch {
-        try {
-          recognitionRef.current?.abort();
-          setTimeout(() => {
-            if (wantListeningRef.current) {
-              recognitionRef.current?.start();
-              setMicListening(true);
-            }
-          }, 100);
-        } catch {}
-      }
-    }
+    if (micListening) speech.stop();
+    else speech.start();
   }
 
+  // typed text: a complete sentence added to the end of the queue
   function translateHearingSpeech(text) {
     if (!text.trim()) return;
     const res = processTextToISL(text, "en-IN");
-    setIslSigns(res.signs);
+    if (res.signs.length) enqueue(text.trim(), res.signs);
     onMessageRef.current?.("Hearing Person", `${text} → [ISL: ${res.islGloss}]`);
   }
 
@@ -228,13 +165,15 @@ export default function LiveCommunication({ onMessage }) {
               <p className="text-xs font-bold uppercase tracking-wider text-ink/70 dark:text-fog">
                 Spoken Voice Input
               </p>
-              <p className="mt-1 min-h-12 text-lg font-medium leading-snug">
-                {speechInterim || hearingTranscript || (
-                  <span className="text-ink/40 dark:text-fog/40">
-                    {micListening ? "Listening to your voice..." : "Press 'Start mic' or type below."}
-                  </span>
-                )}
-              </p>
+              <AutoScrollBox watch={speechInterim || hearingTranscript} maxHeight="max-h-40" className="mt-1">
+                <p className="min-h-12 text-lg font-medium leading-snug">
+                  {speechInterim || hearingTranscript || (
+                    <span className="text-ink/40 dark:text-fog/40">
+                      {micListening ? "Listening to your voice..." : "Press 'Start mic' or type below."}
+                    </span>
+                  )}
+                </p>
+              </AutoScrollBox>
             </div>
 
             <div className="mt-3 flex gap-2">
@@ -268,7 +207,29 @@ export default function LiveCommunication({ onMessage }) {
 
             <div className="mt-5">
               <p className="eyebrow mb-2">Sign Output (For Deaf Person)</p>
-              <ISLAvatar signs={islSigns} isPlaying={true} speed={1.1} />
+              <ISLAvatar
+                signs={queue.active?.signs || []}
+                sentenceKey={queue.active?.id ?? "none"}
+                open={!!queue.active?.open}
+                onComplete={complete}
+                isPlaying={true}
+                speed={1.1}
+                liveWord={speechInterim}
+              />
+              <div className="mt-3">
+                <SignQueuePanel
+                  active={queue.active}
+                  queued={queue.queued}
+                  played={queue.played}
+                  hold={queue.hold}
+                  autoAdvance={queue.autoAdvance}
+                  onToggleAuto={setAutoAdvance}
+                  onSkip={skip}
+                  onRemove={remove}
+                  onClear={clear}
+                  onReplay={(sn) => enqueue(sn.text, sn.signs)}
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -345,13 +306,15 @@ export default function LiveCommunication({ onMessage }) {
                   </button>
                 )}
               </div>
-              <p className="mt-2 min-h-16 font-display text-2xl font-bold leading-relaxed text-ink dark:text-white">
-                {deafSentence || (
-                  <span className="font-sans text-base font-normal text-ink/40 dark:text-fog/40">
-                    Perform signs in front of the camera. Translated speech will automatically be spoken aloud.
-                  </span>
-                )}
-              </p>
+              <AutoScrollBox watch={deafSentence} maxHeight="max-h-48" className="mt-2">
+                <p className="min-h-16 font-display text-2xl font-bold leading-relaxed text-ink dark:text-white">
+                  {deafSentence || (
+                    <span className="font-sans text-base font-normal text-ink/40 dark:text-fog/40">
+                      Perform signs in front of the camera. Translated speech will automatically be spoken aloud.
+                    </span>
+                  )}
+                </p>
+              </AutoScrollBox>
             </div>
           </div>
         </section>

@@ -1,98 +1,42 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Circle, Square, Trash2, Undo2, Download, Upload, ShieldCheck, CircleAlert, CircleCheck } from "lucide-react";
-import { normalizeLabel, labelType, STATIC_MIN_SAMPLES, MOTION_MIN_SEQS, NEEDS_TRAINING_LETTERS } from "../lib/signClassifier";
+import { Trash2, Undo2, Download, Upload, ShieldCheck, CircleAlert, CircleCheck } from "lucide-react";
+import { MOTION_MIN_SEQS, NEEDS_TRAINING_LETTERS, APPROXIMATE_LETTERS } from "../lib/signClassifier";
 import { getTrainableWords } from "../lib/islLexicon";
 
-export default function SignTrainer({ model, recognizerRef, running, modelVersion }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("static"); // "static" or "motion"
-  const [countdown, setCountdown] = useState(0);
-  const [recording, setRecording] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("info"); // "info" | "ok" | "error"
+/* =====================================================================
+   SignTrainer
+   Lets the user TEACH the camera their own signs. This is what makes
+   recognition accurate: the app learns from YOUR hands, YOUR camera and
+   YOUR lighting.
+
+   How it works (simple version):
+     1. Type the name of the sign (a word like "WATER" or a letter like "A").
+     2. Choose "Still sign" (hold the hand shape) or "Moving sign" (do the movement).
+     3. Press Record (top of the page, next to Start / Stop camera), wait for 3-2-1, then show the sign.
+     4. Repeat 3 times, a little closer / further / tilted each time.
+     5. Press "Check accuracy" to see if any two signs look too similar.
+
+   Props:
+     model          the shared SignModel (saved in this browser)
+     rec            recording state + actions from useSignRecording (name, kind, busy, message...)
+     running        true when the camera is on
+     modelVersion   a number that changes when the model changes (to re-draw)
+   ===================================================================== */
+
+export default function SignTrainer({ model, rec, running, modelVersion }) {
   const [report, setReport] = useState(null);
-  const timerRef = useRef(null);
   const fileRef = useRef(null);
 
+  const { name, setName, kind, setKind, label, isLetter, busy, message, messageType, say } = rec;
   const words = getTrainableWords();
-  const label = normalizeLabel(name);
-  const isLetter = labelType(label) === "letter";
   const summary = model ? model.getSummary() : [];
   const current = summary.find((s) => s.label === label);
 
+  // a new recording makes the old accuracy report out of date
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      recognizerRef?.current?.cancelCapture();
-    };
-  }, [recognizerRef]);
-
-  function say(text, type = "info") {
-    setMessage(text);
-    setMessageType(type);
-  }
-
-  function startRecording() {
-    if (!running) return say("Start the camera first.", "error");
-    if (!label) return say("Type the name of the sign first.", "error");
-    if (kind === "motion" && isLetter) return say("Single letters are still signs. Choose 'Still sign'.", "error");
-    setReport(null);
-    setCountdown(3);
-    say("Get ready...", "info");
-    const tick = (n) => {
-      if (n > 0) {
-        setCountdown(n);
-        timerRef.current = setTimeout(() => tick(n - 1), 1000);
-      } else {
-        setCountdown(0);
-        beginCapture();
-      }
-    };
-    tick(3);
-  }
-
-  function beginCapture() {
-    const rec = recognizerRef?.current;
-    if (!rec) return say("Camera is not ready yet.", "error");
-    setRecording(true);
-    setProgress(0);
-    say(kind === "static" ? "Hold the sign still..." : "Do the movement now...", "info");
-    rec.beginCapture({
-      kind,
-      onProgress: (p) => setProgress(p),
-      onDone: ({ frames, timedOut }) => {
-        setRecording(false);
-        setProgress(0);
-        const result = kind === "static" ? model.addStaticRecording(label, frames) : model.addMotionRecording(label, frames);
-        if (!result.ok) {
-          say(timedOut ? "No clear hand was seen. Keep your whole hand in view and try again." : result.error, "error");
-          return;
-        }
-        const save = model.save();
-        const s = model.getSummary().find((x) => x.label === label);
-        const need = kind === "static" ? Math.max(0, 3 - (s?.recordings || 0)) : Math.max(0, 5 - (s?.count || 0));
-        say(
-          `Saved "${label}". ${need > 0 ? `Record it ${need} more time${need > 1 ? "s" : ""} - change the distance and angle a little each time.` : "Good. You can train the next sign."}${save.ok ? "" : " " + save.error}`,
-          save.ok ? "ok" : "error"
-        );
-      },
-    });
-  }
-
-  function stopRecording() {
-    recognizerRef?.current?.finishCapture();
-  }
-
-  function cancelAll() {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    recognizerRef?.current?.cancelCapture();
-    setCountdown(0);
-    setRecording(false);
-    setProgress(0);
-    say("Cancelled.", "info");
-  }
+    if (busy) setReport(null);
+  }, [busy]);
 
   function checkAccuracy() {
     setReport(model.evaluate());
@@ -148,8 +92,6 @@ export default function SignTrainer({ model, recognizerRef, running, modelVersio
     setReport(null);
   }
 
-  const busy = countdown > 0 || recording;
-
   return (
     <section className="panel p-5 sm:p-6" aria-label="Train your signs">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -202,35 +144,11 @@ export default function SignTrainer({ model, recognizerRef, running, modelVersio
         </div>
       </div>
 
-      {/* ---------- Step 2: record ---------- */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {!busy && (
-          <button onClick={startRecording} disabled={!running} className="btn-primary">
-            <Circle size={16} /> 3. Record
-          </button>
-        )}
-        {countdown > 0 && (
-          <span className="font-display text-4xl font-black" aria-live="assertive">
-            {countdown}
-          </span>
-        )}
-        {recording && kind === "motion" && (
-          <button onClick={stopRecording} className="btn-secondary">
-            <Square size={16} /> Stop
-          </button>
-        )}
-        {busy && (
-          <button onClick={cancelAll} className="btn-secondary btn-sm">
-            Cancel
-          </button>
-        )}
-        {recording && (
-          <div className="h-3 min-w-40 flex-1 overflow-hidden rounded-full bg-fog/60 dark:bg-white/10" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full bg-ink transition-all dark:bg-white" style={{ width: `${Math.round(progress * 100)}%` }} />
-          </div>
-        )}
-        {!running && <span className="text-sm text-ink/60 dark:text-fog/70">Start the camera to record.</span>}
-      </div>
+      {/* ---------- Step 3: record (button is at the top, next to Start / Stop camera) ---------- */}
+      <p className="mt-3 text-xs text-ink/60 dark:text-fog/70">
+        3. Press <strong>Record</strong> at the top of the page, next to the camera buttons.
+        {!running && " Start the camera first."}
+      </p>
 
       {message && (
         <p
@@ -245,7 +163,7 @@ export default function SignTrainer({ model, recognizerRef, running, modelVersio
       )}
       {current && !current.ready && (
         <p className="mt-2 text-xs text-ink/70 dark:text-fog">
-          "{current.label}" needs {current.kind === "static" ? `${STATIC_MIN_SAMPLES} poses` : `${MOTION_MIN_SEQS} recordings`} before it is used (now {current.count}).
+          "{current.label}" needs {current.kind === "static" ? "at least 2 recordings (3 is best)" : `${MOTION_MIN_SEQS} recordings`} before it is used (now {current.recordings}).
         </p>
       )}
 
@@ -258,7 +176,9 @@ export default function SignTrainer({ model, recognizerRef, running, modelVersio
           <li>Record each sign 3 times: slightly closer, slightly further, slightly tilted.</li>
           <li>Keep the other hand out of the picture for one-hand signs.</li>
           <li>Make different signs look clearly different. The accuracy check tells you when two signs are too similar.</li>
-          <li>Letters that need training because they look alike: {NEEDS_TRAINING_LETTERS.filter((l) => /[A-Z]/.test(l)).join(" ")}.</li>
+          <li>Built in (Fingerspelling mode): letters A to Y except J, plus the numbers 1, 3, 4, 5. Built in (Word mode): HELLO, HELP, GOOD, PEACE, YOU, OKAY, I LOVE YOU.</li>
+          <li>Built-in letters that are less reliable (look-alike shapes), train them for best results: {APPROXIMATE_LETTERS.join(" ")}.</li>
+          <li>Cannot be built in (they are drawn in the air, so train them as a Moving sign): {NEEDS_TRAINING_LETTERS.filter((l) => /[A-Z]/.test(l)).join(" ")}. A letter you train always replaces its built-in rule.</li>
         </ul>
       </details>
 
@@ -357,6 +277,21 @@ export default function SignTrainer({ model, recognizerRef, running, modelVersio
             <span>
               <strong>Use only my trained signs</strong>
               <span className="block text-xs text-ink/60 dark:text-fog/70">Most accurate once you have trained your signs. Turns off the built-in starter signs.</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4"
+              checked={model.settings.guessWhenUnsure !== false}
+              onChange={(e) => {
+                model.setSettings({ guessWhenUnsure: e.target.checked });
+                model.save();
+              }}
+            />
+            <span>
+              <strong>Give my best guess when unsure</strong>
+              <span className="block text-xs text-ink/60 dark:text-fog/70">If no sign is a clear match, the closest one is added after you hold it a little longer. It is shown with "?" (dashed) so you can remove it if it is wrong.</span>
             </span>
           </label>
           <label className="text-sm">

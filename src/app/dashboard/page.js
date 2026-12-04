@@ -3,17 +3,31 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { FileText, Languages, MessageSquare, Radio } from "lucide-react";
 import Sidebar from "../../components/Sidebar";
-import { loadHistory } from "../../components/CaptionBox";
+import { fetchHistory, migrateLocalHistory, handleAuthError } from "../../lib/historyClient";
 
 export default function DashboardPage() {
   const [recent, setRecent] = useState([]);
   const [total, setTotal] = useState(0);
 
-  // Read the saved transcripts from LocalStorage
+  // Read the saved transcripts from your account (old browser-only ones are copied over first)
   useEffect(() => {
-    const all = loadHistory();
-    setTotal(all.length);
-    setRecent(all.slice(0, 3));
+    let cancelled = false;
+    (async () => {
+      try {
+        await migrateLocalHistory();
+      } catch {}
+      try {
+        const { sessions, total: count } = await fetchHistory({ limit: 3 });
+        if (cancelled) return;
+        setTotal(count);
+        setRecent(sessions);
+      } catch (err) {
+        handleAuthError(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -46,7 +60,7 @@ export default function DashboardPage() {
             <div>
               <h2 className="text-lg font-bold">Recent transcripts</h2>
               <p className="muted text-sm">
-                {total} saved on this device
+                {total} saved to your account
               </p>
             </div>
             <Link href="/history" className="text-sm font-bold text-ink/70 hover:underline dark:text-fog">

@@ -1,6 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, Trash2, Download, Save, Check } from "lucide-react";
+import { saveSession } from "../lib/historyClient";
+
+/* =====================================================================
+   Small helper functions shared by many pages.
+   They are kept in this file so the project keeps the simple folder
+   structure. They only touch LocalStorage when they are CALLED
+   (inside an event handler or useEffect), never while the page is
+   being rendered on the server.
+   ===================================================================== */
 
 const HISTORY_KEY = "signbridge-history";
 
@@ -43,16 +52,16 @@ export function loadHistory() {
 }
 
 // Save one transcript. Returns true if it worked.
-export function saveTranscript(items, title) {
+export function saveTranscript(items, title, id) {
   if (!items.length) return false;
   try {
     const session = {
-      id: makeId(),
+      id: id || makeId(),
       title: title || "Conversation transcript",
       createdAt: new Date().toISOString(),
       items,
     };
-    localStorage.setItem(HISTORY_KEY, JSON.stringify([session, ...loadHistory()].slice(0, 50)));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([session, ...loadHistory().filter((s) => s.id !== session.id)].slice(0, 50)));
     return true;
   } catch {
     return false; // storage full or blocked
@@ -109,6 +118,54 @@ export default function CaptionBox({
   const [sizeIndex, setSizeIndex] = useState(1); // start with large text
   const [notice, setNotice] = useState("");
 
+  // ----- Cloud history (MongoDB) -----
+  // One conversation = one saved record. The same id is used by autosave and by the Save button,
+  // so the server updates that record instead of creating copies.
+  const sessionIdRef = useRef(makeId());
+  const startedRef = useRef(null);
+  const itemsRef = useRef(items);
+  const titleRef = useRef(title);
+  const savedSigRef = useRef("");
+  itemsRef.current = items;
+  titleRef.current = title;
+
+  // Saves the current conversation. Returns "saved", "empty", "login" or "failed".
+  const persist = useCallback(async (keepalive = false) => {
+    const current = itemsRef.current;
+    if (!current.length) return "empty";
+    const sig = `${current.length}:${current[current.length - 1].id}`;
+    if (sig === savedSigRef.current) return "saved"; // nothing new since the last save
+    if (!startedRef.current) startedRef.current = new Date().toISOString();
+    try {
+      await saveSession(
+        { clientId: sessionIdRef.current, title: `${titleRef.current} - ${new Date().toLocaleDateString()}`, items: current, sessionDate: startedRef.current },
+        { keepalive }
+      );
+      savedSigRef.current = sig;
+      return "saved";
+    } catch (err) {
+      return err?.status === 401 ? "login" : "failed";
+    }
+  }, []);
+
+  // Autosave a few seconds after the conversation stops changing
+  useEffect(() => {
+    if (!showSave || !items.length) return;
+    const timer = setTimeout(() => persist(), 5000);
+    return () => clearTimeout(timer);
+  }, [items, showSave, persist]);
+
+  // Save what is left when the person leaves the page
+  useEffect(() => {
+    if (!showSave) return;
+    const flush = () => persist(true);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [showSave, persist]);
+
   // Always scroll to the newest caption
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -129,8 +186,22 @@ export default function CaptionBox({
     }
   }
 
-  function handleSave() {
-    showNotice(saveTranscript(items, `${title} - ${new Date().toLocaleDateString()}`) ? "Saved to History" : "Could not save (browser storage unavailable)");
+  async function handleSave() {
+    const result = await persist();
+    if (result === "saved") return showNotice("Saved to History");
+    if (result === "login") return showNotice("Your login has expired. Please log in again to save.");
+    // The server could not be reached: keep a copy on this device. It is uploaded automatically next time History opens.
+    const kept = saveTranscript(items, `${title} - ${new Date().toLocaleDateString()}`, sessionIdRef.current);
+    showNotice(kept ? "Saved on this device. It will sync to your account when you are back online." : "Could not save. Please try again.");
+  }
+
+  // Clearing ends the conversation: save it, then start a fresh record
+  function handleClear() {
+    persist();
+    sessionIdRef.current = makeId();
+    startedRef.current = null;
+    savedSigRef.current = "";
+    onClear?.();
   }
 
   const hasItems = items.length > 0;
@@ -172,7 +243,7 @@ export default function CaptionBox({
           <button className="btn-secondary btn-sm" onClick={() => downloadTextFile(transcriptToText(items))} disabled={!hasItems}>
             <Download size={15} /> Download
           </button>
-          <button className="btn-secondary btn-sm" onClick={onClear} disabled={!hasItems}>
+          <button className="btn-secondary btn-sm" onClick={handleClear} disabled={!hasItems}>
             <Trash2 size={15} /> Clear
           </button>
         </div>

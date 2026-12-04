@@ -347,9 +347,11 @@ export class SignRecognizer {
     const res = this.model.classifyStatic(frame, this.mode);
     const best = res.best;
     const label = best && best.accepted ? best.label : null;
-    this.votes.push({ t: now, label, conf: best ? best.confidence : 0, sep: best ? best.separation : 0 });
+    this.votes.push({ t: now, label, guess: !!(best && best.guess), conf: best ? best.confidence : 0, sep: best ? best.separation : 0 });
     const needMs = o.holdMs * (this.postMotion ? o.postMotionFactor : 1);
-    while (this.votes.length && now - this.votes[0].t > needMs + 150) this.votes.shift();
+    // a guess must be held a bit longer than a clear match (so a passing shape is not read)
+    const GUESS_HOLD = 1.3;
+    while (this.votes.length && now - this.votes[0].t > needMs * GUESS_HOLD + 150) this.votes.shift();
 
     const tally = {};
     for (const v of this.votes) if (v.label) tally[v.label] = (tally[v.label] || 0) + 1;
@@ -362,25 +364,26 @@ export class SignRecognizer {
       const agreement = count / this.votes.length;
       const meanConf = mine.reduce((s, v) => s + v.conf, 0) / mine.length;
       const meanSep = mine.reduce((s, v) => s + v.sep, 0) / mine.length;
+      const isGuess = mine.filter((v) => v.guess).length > mine.length / 2;
+      const needHere = isGuess ? needMs * GUESS_HOLD : needMs;
       this.lastActivity = now;
       out.status = "holding";
-      out.hint = `Hold ${candLabel} still...`;
-      out.candidate = { label: candLabel, confidence: meanConf, source: best?.source };
-      out.holdProgress = agreement >= o.agreement * 0.75 ? Math.min(1, span / needMs) : 0;
+      out.hint = isGuess ? `Hold ${candLabel} still... (best guess)` : `Hold ${candLabel} still...`;
+      out.candidate = { label: candLabel, confidence: meanConf, source: best?.source, guess: isGuess };
+      out.holdProgress = agreement >= o.agreement * 0.75 ? Math.min(1, span / needHere) : 0;
 
       const canRepeat = this.armed || !this.lastCommit || this.lastCommit.label !== candLabel;
       const visibleOk = now - this.goodSince >= o.minVisibleMs;
       if (
         canRepeat &&
         visibleOk &&
-        span >= needMs &&
+        span >= needHere &&
         this.votes.length >= 5 &&
-        agreement >= o.agreement &&
-        meanConf >= o.minConfidence &&
-        meanSep >= o.minSeparation
+        agreement >= (isGuess ? 0.7 : o.agreement) &&
+        (isGuess || (meanConf >= o.minConfidence && meanSep >= o.minSeparation))
       ) {
         const c = frame.R || frame.L;
-        events.push({ type: "sign", label: candLabel, confidence: meanConf, kind: "static", letter: /^[A-Z0-9]$/.test(candLabel), t: now });
+        events.push({ type: "sign", label: candLabel, confidence: meanConf, kind: "static", letter: /^[A-Z0-9]$/.test(candLabel), guess: isGuess, t: now });
         this.armed = false;
         this.lastCommit = { label: candLabel, x: c.center.x, y: c.center.y };
         this.votes = [];

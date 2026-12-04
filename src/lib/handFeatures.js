@@ -25,13 +25,16 @@ export const FEATURE_VERSION = 1;
 export const SHAPE_DIM = 42;
 export const ORIENT_DIM = 6;
 export const COORD_DIM = 63;
-export const STATIC_SLOT_DIM = SHAPE_DIM + ORIENT_DIM + COORD_DIM; // 111
+export const STATIC_SLOT_DIM = SHAPE_DIM + ORIENT_DIM + COORD_DIM; // 111 (this is what is saved)
+export const LOC_DIM = 63; // hand-local coordinates: do not change when the hand is turned
+export const FULL_SLOT_DIM = STATIC_SLOT_DIM + LOC_DIM; // 174 (used in memory for matching)
 export const MOTION_SLOT_DIM = SHAPE_DIM + ORIENT_DIM + 4; // + 2 relative + 2 absolute position
 
 // How much each group counts when two hand poses are compared
 const W_SHAPE = 1.0;
 const W_ORIENT = 0.9;
 const W_COORD = 0.45;
+const W_LOC = 0.6;
 
 // ---------------------------------------------------------------------------
 //  Tiny 3D helpers
@@ -70,6 +73,43 @@ function angleAt(a, b, c) {
   const nv = norm(v);
   if (!nu || !nv) return 1;
   return Math.acos(clamp(dot(u, v) / (nu * nv), -1, 1)) / Math.PI;
+}
+
+/**
+ * Re-draws the 21 points in the hand's OWN frame (side / finger direction / palm normal).
+ * Turning the whole hand does not change these numbers, only the finger and thumb
+ * positions do. This is what separates look-alike letters (A S T N M E).
+ * @param {Array<{x,y,z}>} q points relative to the wrist, divided by palm size
+ */
+function localCoords(q) {
+  const ax = unit(sub(q[9], q[0]));
+  let nm = cross(sub(q[5], q[0]), sub(q[17], q[0]));
+  const k = dot(nm, ax);
+  nm = unit({ x: nm.x - k * ax.x, y: nm.y - k * ax.y, z: nm.z - k * ax.z });
+  const side = unit(cross(nm, ax));
+  const out = new Float32Array(LOC_DIM);
+  for (let i = 0; i < 21; i++) {
+    out[i * 3] = dot(q[i], side) * W_LOC;
+    out[i * 3 + 1] = dot(q[i], ax) * W_LOC;
+    out[i * 3 + 2] = dot(q[i], nm) * W_LOC;
+  }
+  return out;
+}
+
+/**
+ * Old saved signs only stored 111 numbers. The hand-local numbers can be worked out
+ * from them again, so old training keeps working.
+ * @param {Float32Array} v 111 (or already 174) numbers
+ */
+export function extendSlotVector(v) {
+  if (v.length >= FULL_SLOT_DIM) return v;
+  const q = [];
+  const o = SHAPE_DIM + ORIENT_DIM;
+  for (let i = 0; i < 21; i++) q.push({ x: v[o + i * 3] / W_COORD, y: v[o + i * 3 + 1] / W_COORD, z: v[o + i * 3 + 2] / W_COORD });
+  const out = new Float32Array(FULL_SLOT_DIM);
+  out.set(v.subarray(0, STATIC_SLOT_DIM), 0);
+  out.set(localCoords(q), STATIC_SLOT_DIM);
+  return out;
 }
 
 const TIPS = [4, 8, 12, 16, 20];
@@ -137,7 +177,9 @@ export function computeHandFeatures(hand) {
     const aPip = angles[i * 3 + 1];
     ext.push(0.7 * clamp01((aPip - 0.4) / 0.55) + 0.3 * clamp01((aMcp - 0.5) / 0.45));
   }
-  const thumbOut = clamp01((dist(q[4], q[5]) - 0.55) / 0.4); // thumb away from the palm
+  // thumb sticking out SIDEWAYS past the index knuckle (a thumb tucked across the palm is NOT "out")
+  const toIndexSide = unit(sub(q[5], q[17]));
+  const thumbOut = clamp01((dot(sub(q[4], q[5]), toIndexSide) - 0.05) / 0.55);
   const thumbExt = clamp01((angles[2] - 0.62) / 0.33); // thumb straight
 
   const shape = new Float32Array(SHAPE_DIM);
@@ -168,6 +210,8 @@ export function computeHandFeatures(hand) {
     coords[i * 3 + 2] = q[i].z * W_COORD;
   }
 
+  const loc = localCoords(q);
+
   // easy-to-read numbers used by the built-in starter signs
   const thumbDir = unit(sub(q[4], q[2]));
   const imIndexDir = dir(1);
@@ -176,6 +220,7 @@ export function computeHandFeatures(hand) {
     shape,
     orient,
     coords,
+    loc,
     ext,
     thumbOut,
     thumbExt,
@@ -184,6 +229,14 @@ export function computeHandFeatures(hand) {
     spreadIM: clamp01((Math.acos(clamp(dot(imIndexDir, imMiddleDir), -1, 1)) - 0.06) / 0.25),
     thumbUp: clamp01((-thumbDir.y - 0.35) / 0.55),
     axisUp: -axis.y, // 1 = fingers point up the screen
+    // --- extra numbers used ONLY by the built-in letter rules (not by training / matching) ---
+    // index and middle fingertips crossed over each other (letter R)
+    crossIM: clamp01((-(q[8].x - q[12].x) * Math.sign(q[5].x - q[9].x) + 0.05) / 0.25),
+    // where the thumb tip sits: near the index / middle / ring / pinky knuckle (letters S, T, N, M, A, E)
+    tIdx: clamp01(1 - (dist(q[4], q[5]) - 0.15) / 0.75),
+    tMid: clamp01(1 - (dist(q[4], q[9]) - 0.15) / 0.75),
+    tRing: clamp01(1 - (dist(q[4], q[13]) - 0.15) / 0.75),
+    tPinky: clamp01(1 - (dist(q[4], q[17]) - 0.15) / 0.75),
   };
 }
 
@@ -273,10 +326,11 @@ export function makeFrameData(hands, t) {
 
 /** Number vector for one hand used in still-sign matching. */
 function staticSlotVector(feat) {
-  const v = new Float32Array(STATIC_SLOT_DIM);
+  const v = new Float32Array(FULL_SLOT_DIM);
   v.set(feat.shape, 0);
   v.set(feat.orient, SHAPE_DIM);
   v.set(feat.coords, SHAPE_DIM + ORIENT_DIM);
+  v.set(feat.loc, STATIC_SLOT_DIM);
   return v;
 }
 
@@ -299,11 +353,18 @@ const MISSING_SLOT_PENALTY = 0.6; // the sign needs a hand that is not there
 const EXTRA_SLOT_PENALTY = 0.06; // an extra hand that the sign does not use
 const REL_WEIGHT = 0.08;
 
-function rms(a, b) {
+function rms(a, b, w) {
   let s = 0;
-  for (let i = 0; i < a.length; i++) {
-    const d = a[i] - b[i];
-    s += d * d;
+  if (w) {
+    for (let i = 0; i < a.length; i++) {
+      const d = a[i] - b[i];
+      s += w[i] * d * d;
+    }
+  } else {
+    for (let i = 0; i < a.length; i++) {
+      const d = a[i] - b[i];
+      s += d * d;
+    }
   }
   return Math.sqrt(s / a.length);
 }
@@ -311,13 +372,15 @@ function rms(a, b) {
 /**
  * Distance between a live pose (q) and a saved pose (t). Small = similar.
  * Only the hands that the saved sign uses are compared.
+ * @param {Float32Array} [w] how much each number counts (learned from the user's own training).
+ *   Numbers that change a lot between recordings of the same sign count less.
  */
-export function staticDistance(q, t) {
+export function staticDistance(q, t, w) {
   let sum = 0;
   let n = 0;
   for (const slot of ["R", "L"]) {
     if (t[slot]) {
-      const d = q[slot] ? rms(q[slot], t[slot]) : MISSING_SLOT_PENALTY;
+      const d = q[slot] ? rms(q[slot], t[slot], w) : MISSING_SLOT_PENALTY;
       sum += d * d;
       n++;
     } else if (q[slot]) {

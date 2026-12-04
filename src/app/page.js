@@ -2,8 +2,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, History, Moon, Type, Heart, Languages, MessageSquare, Radio } from "lucide-react";
 import FeatureCard from "../components/FeatureCard";
+import ContactUs from "../components/ContactUs";
 
-const techStack = ["Next.js", "React", "JavaScript", "Tailwind CSS", "Web Speech API", "MediaPipe", "SVG animation", "LocalStorage"];
+const techStack = ["Next.js", "React", "JavaScript", "Tailwind CSS", "Web Speech API", "MediaPipe", "SVG animation", "MongoDB"];
 
 // The palette, shown at the bottom of the page as a little "made with" strip
 const swatches = [
@@ -89,7 +90,7 @@ export default function HomePage() {
             <h2 className="mt-2 text-4xl font-extrabold">Simple tools for two-way communication</h2>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <FeatureCard tilt={0.7} icon={History} title="Transcript History" description="Save your conversations in your browser, view them later or delete them." href="/history" action="View history" />
+            <FeatureCard tilt={0.7} icon={History} title="Transcript History" description="Save your conversations to your account, view them later from any device or delete them." href="/history" action="View history" />
             <FeatureCard tilt={-0.6} icon={Type} title="Large, Readable Text" description="The conversation log uses big text, and you can make it even larger with one click." />
             <FeatureCard tilt={0.5} icon={Moon} title="Light and Dark Mode" description="Switch themes for bright rooms or dim rooms. Works on phones, tablets and laptops." />
             <FeatureCard tilt={-0.7} icon={Languages} title="Speech to Sign" description="Speak into the microphone and watch the AI translate your words into Indian Sign Language animations." href="/speech-to-sign" action="Try Speech to Sign" />
@@ -110,7 +111,7 @@ export default function HomePage() {
             Deaf and hard-of-hearing people often cannot follow a spoken conversation, and many hearing people do not know sign language.
             SignBridge is a college project that asks a simple question: what can ordinary web technology do about it? The browser listens to
             you and an animated character signs your words in Indian Sign Language. The webcam watches the signer&apos;s hands, recognizes the
-            signs and speaks them aloud. Everything runs in your browser, and saved conversations stay on your own device.
+            signs and speaks them aloud. Recognition runs in your browser, and saved conversations are kept safely in your own account.
           </p>
           <p className="mt-6 rounded-2xl border-l-4 border-ink dark:border-fog bg-fog/30 p-5 text-sm leading-6 text-ink dark:bg-ink dark:text-fog">
             <strong className="font-display text-base">An honest note:</strong> SignBridge covers a limited vocabulary and its signing and recognition are approximate. It is not a full
@@ -130,24 +131,10 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ---------- Contact Us ---------- */}
+      <ContactUs />
+
       <footer className="bg-ink py-10 text-center">
-
-
-            <div className="mt-6 text-center">
-              <h3 className="text-white text-lg font-semibold">
-                Contact Us
-              </h3>
-              <p className="text-gray-400 mt-2">
-                Have questions or suggestions? We'd love to hear from you.
-              </p>
-              <a href="https://mail.google.com/mail/?view=cm&fs=1&to=keshavmaheshwari577@gmail.com"
-              target="_blank" rel="noopener noreferrer" className="text-gray-300 hover:text-white underline mt-2 inline-block">
-                Contact Us via Gmail
-              </a>
-              <br/>
-            </div>
-
-      
         <p className="font-display text-2xl font-bold text-white">Made with care for every student</p>
         <div className="mt-4 flex justify-center gap-2" aria-label="Colour palette">
           {swatches.map((s) => (

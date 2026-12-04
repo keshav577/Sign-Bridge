@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Moon, Sun, Menu, X } from "lucide-react";
+import { Moon, Sun, Menu, X, LogOut } from "lucide-react";
 
 const links = [
   { href: "/", label: "Home" },
@@ -16,8 +16,40 @@ const links = [
 
 export default function Navbar() {
   const path = usePathname();
+  const router = useRouter();
   const [dark, setDark] = useState(false);
   const [open, setOpen] = useState(false); // mobile menu
+  const [user, setUser] = useState(null); // the logged-in person (null = not logged in)
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Ask the server who is logged in. Runs again whenever the page changes (for example after logging in).
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) setUser(data?.user || null);
+      })
+      .catch(() => {
+        if (!cancelled) setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [path]);
+
+  async function logout() {
+    setOpen(false);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
+    setUser(null);
+    router.replace("/");
+    router.refresh();
+  }
 
   // The small script in layout.js already set the theme. Here we only read it.
   useEffect(() => {
@@ -65,6 +97,21 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
+          {authChecked && user && (
+            <button onClick={logout} className="btn-secondary btn-sm" title={`Logged in as ${user.name}`}>
+              <LogOut size={16} /> <span className="hidden sm:inline">Log out</span>
+            </button>
+          )}
+          {authChecked && !user && (
+            <>
+              <Link href="/login" className="btn-secondary btn-sm">
+                Log in
+              </Link>
+              <Link href="/signup" className="btn-primary btn-sm hidden sm:inline-flex">
+                Sign up
+              </Link>
+            </>
+          )}
           <button
             onClick={toggleTheme}
             aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
@@ -96,6 +143,16 @@ export default function Navbar() {
               {link.label}
             </Link>
           ))}
+          {authChecked && user && (
+            <button onClick={logout} className="block w-full rounded-xl px-3 py-3 text-left font-semibold text-ink hover:bg-fog dark:text-fog dark:hover:bg-ink-soft">
+              Log out
+            </button>
+          )}
+          {authChecked && !user && (
+            <Link href="/signup" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-3 font-semibold text-ink hover:bg-fog dark:text-fog dark:hover:bg-ink-soft">
+              Sign up
+            </Link>
+          )}
         </nav>
       )}
     </header>

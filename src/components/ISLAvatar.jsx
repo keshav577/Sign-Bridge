@@ -4,6 +4,31 @@ import { Play, Pause, RotateCcw, SkipForward, SkipBack, Tv, Maximize2, Minimize2
 import { createCharacter } from "../lib/characterRig";
 import { buildTimeline, poseAt, motionOffsets, lerpPose, clonePose, REST_POSE, signDuration } from "../lib/signPoses";
 
+/* =====================================================================
+   ISLAvatar
+   A signing character. The character's OWN arms, wrists and fingers move to
+   form every sign. There is no separate hand floating over the picture.
+
+   How it works
+     signs (from processTextToISL)
+        -> signPoses.js   turns each sign into hand positions + finger bends
+        -> characterRig.js solves the shoulder-elbow-wrist chain and bends
+                           every finger joint of the drawn character
+
+   Props
+     signs      array of sign items { word, type, signingInstructions, animationKeyframes }
+     isPlaying  optional. When false the character holds still
+     onComplete called when the last sign has been shown. Receives the sentenceKey.
+     sentenceKey identifies the sentence being signed. Signs may be APPENDED to the
+                same sentenceKey while it plays (live speech) without restarting.
+                A new key starts a new sentence from the first sign.
+                When omitted, any change of the `signs` array restarts (old behaviour).
+     open       true while more signs may still arrive for this sentence. The character
+                waits (and relaxes) instead of finishing, then carries on with the new sign.
+     speed      starting playback speed (default 1)
+     liveWord   word currently heard from the microphone (shown while waiting)
+   ===================================================================== */
+
 const SPEEDS = [
   { label: "0.75x", value: 0.75 },
   { label: "1x", value: 1.0 },
@@ -11,7 +36,7 @@ const SPEEDS = [
   { label: "1.5x", value: 1.5 },
 ];
 
-export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onComplete, speed: initialSpeed = 1, liveWord = "" }) {
+export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onComplete, speed: initialSpeed = 1, liveWord = "", sentenceKey, open = false }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [internalPlaying, setInternalPlaying] = useState(true);
   const [finished, setFinished] = useState(false);
@@ -19,9 +44,13 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
   const [isTheater, setIsTheater] = useState(false);
 
   const stageRef = useRef(null);
+  const stripRef = useRef(null); // scrollable word list
+  const chipRefs = useRef({});
   const onCompleteRef = useRef(onComplete);
   const indexRef = useRef(0);
   const signsRef = useRef(signs);
+  const openRef = useRef(open);
+  const keyRef = useRef(sentenceKey);
 
   // Everything the animation loop needs lives in one ref, so React re-renders never disturb it.
   const live = useRef({
@@ -32,6 +61,8 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
     playing: false,
     resting: true,
     waiting: false, //    true once we asked React to move to the next sign
+    stalled: false, //    true while waiting for more words of an open sentence
+    stallT: 0, //         seconds spent waiting
     clock: 0,
     pose: clonePose(REST_POSE),
     advance: () => {},
@@ -39,6 +70,15 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
 
   const hasSigns = signs && signs.length > 0;
   const currentSign = hasSigns ? signs[Math.min(currentIndex, signs.length - 1)] : null;
+
+  // Long sentences: keep the sign being played centred inside the scrollable word list
+  useEffect(() => {
+    const box = stripRef.current;
+    const chip = chipRefs.current[currentIndex];
+    if (!box || !chip) return;
+    const top = chip.offsetTop - box.clientHeight / 2 + chip.offsetHeight / 2;
+    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }, [currentIndex, signs.length]);
   const playing = externalPlaying !== false && internalPlaying && hasSigns && !finished;
 
   // keep refs in step with props/state
@@ -47,6 +87,8 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
   });
   indexRef.current = currentIndex;
   signsRef.current = signs;
+  openRef.current = open;
+  keyRef.current = sentenceKey;
   live.current.playing = playing;
   live.current.speed = playbackSpeed;
   live.current.resting = !hasSigns || finished;
@@ -56,22 +98,48 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
     L.waiting = true;
     const idx = indexRef.current;
     if (idx + 1 >= signsRef.current.length) {
+      if (openRef.current) {
+        // more words are still coming: hold here (do NOT restart), resume when they arrive
+        L.stalled = true;
+        L.stallT = 0;
+        return;
+      }
       setInternalPlaying(false);
       setFinished(true);
-      onCompleteRef.current?.();
+      onCompleteRef.current?.(keyRef.current);
     } else {
       setCurrentIndex(idx + 1);
     }
   };
 
-  // New sentence -> start again from the first sign
+  // New sentence -> start again from the first sign.
+  // With a sentenceKey, words appended to the SAME sentence never restart the character.
+  const resetKey = sentenceKey !== undefined ? sentenceKey : signs;
   useEffect(() => {
     setCurrentIndex(0);
     setInternalPlaying(true);
     setFinished(false);
     live.current.u = 0;
     live.current.waiting = false;
-  }, [signs]);
+    live.current.stalled = false;
+    live.current.stallT = 0;
+  }, [resetKey]);
+
+  // More signs arrived (or the sentence ended) while the character was waiting
+  useEffect(() => {
+    const L = live.current;
+    if (!L.stalled) return;
+    if (signsRef.current.length > indexRef.current + 1) {
+      L.stalled = false;
+      L.stallT = 0;
+      setCurrentIndex(indexRef.current + 1); // the new-sign effect below clears `waiting`
+    } else if (!open) {
+      L.stalled = false;
+      setInternalPlaying(false);
+      setFinished(true);
+      onCompleteRef.current?.(keyRef.current);
+    }
+  }, [signs.length, open]);
 
   // New sign -> prepare its movements
   useEffect(() => {
@@ -102,9 +170,12 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
         }
       }
 
+      if (L.stalled) L.stallT += dt;
+      const relaxed = L.stalled && L.stallT > 0.9; // waiting a while -> arms glide back to rest
+
       let target = REST_POSE;
       let offsets = null;
-      if (L.timeline && !L.resting) {
+      if (L.timeline && !L.resting && !relaxed) {
         target = poseAt(L.timeline, L.u);
         offsets = motionOffsets(L.timeline, L.u, L.clock);
         if (!L.playing) offsets.flutter = 0; // paused: hold still
@@ -217,7 +288,7 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
             </div>
           ) : (
             <div className="rounded-2xl bg-ink/70 px-3 py-2 text-white backdrop-blur-md">
-              <p className="text-xs font-bold">{finished ? "Finished. Press Replay to watch again." : "Ready to sign"}</p>
+              <p className="text-xs font-bold">{finished ? "Finished. Press Replay to watch again." : open ? "Listening…" : "Ready to sign"}</p>
               {!hasSigns && <p className="mt-0.5 text-[11px] text-fog">Speak or type a sentence and the character will sign it.</p>}
             </div>
           )}
@@ -238,7 +309,7 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
           )}
         </div>
 
-        <div className="well flex min-h-16 flex-wrap items-center gap-2 p-3">
+        <div ref={stripRef} className="well relative flex max-h-40 min-h-16 flex-wrap content-start items-center gap-2 overflow-y-auto overscroll-contain p-3">
           {hasSigns ? (
             signs.map((item, idx) => {
               const isCurrent = idx === currentIndex && !finished;
@@ -246,6 +317,10 @@ export default function ISLAvatar({ signs = [], isPlaying: externalPlaying, onCo
               return (
                 <button
                   key={`${item.word}-${idx}`}
+                  ref={(el) => {
+                    if (el) chipRefs.current[idx] = el;
+                    else delete chipRefs.current[idx];
+                  }}
                   onClick={() => goTo(idx)}
                   className={`rounded-xl px-3 py-1.5 text-sm font-bold transition-all ${
                     isCurrent

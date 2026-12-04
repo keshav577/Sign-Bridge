@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+// A card with an icon, a title, a short text and (optionally) a link.
+// "tilt" gives each card a tiny different angle so the grid feels hand-placed.
 export default function FeatureCard({ icon: Icon, title, description, href, action = "Open", tilt = 0 }) {
   return (
     <div

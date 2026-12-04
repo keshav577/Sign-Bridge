@@ -1,8 +1,27 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
-import { Mic, MicOff, CircleAlert, Languages, ArrowRight, Radio, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Mic, MicOff, CircleAlert, ArrowRight } from "lucide-react";
 import ISLAvatar from "./ISLAvatar";
+import SignQueuePanel from "./SignQueuePanel";
+import AutoScrollBox from "./AutoScrollBox";
 import { processTextToISL } from "../lib/signLanguageAI";
+import { useSpeechStream } from "../lib/useSpeechStream";
+import { useSignQueue } from "../lib/useSignQueue";
+
+/* =====================================================================
+   SpeechToSign
+   Speech (or typed text) -> Indian Sign Language, signed by the character.
+
+   How it works now
+     microphone -> useSpeechStream   each word is sent ONCE, as soon as it is stable
+                -> useSignQueue      every spoken/typed sentence is one queue item
+                -> ISLAvatar         signs the first item; new words of that same sentence
+                                     are added to it without restarting; the next sentence
+                                     waits its turn (or press "End & play next").
+
+   Props:
+     onTranslated(resultText) - called when a sentence has been fully heard/typed
+   ===================================================================== */
 
 const LANGUAGES = [
   { code: "en-IN", label: "English (India)" },
@@ -12,209 +31,88 @@ const LANGUAGES = [
 
 export default function SpeechToSign({ onTranslated }) {
   const langId = useId();
-  const recognitionRef = useRef(null);
-  const wantListeningRef = useRef(false);
-  const restartTimerRef = useRef(null);
   const onTranslatedRef = useRef(onTranslated);
-  const lastProcessedTextRef = useRef("");
+  const langRef = useRef("en-IN");
+  const baseRef = useRef(""); // text already in the box before the sentence being spoken
 
-  const [supported, setSupported] = useState(true);
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
-  const [inputText, setInputText] = useState("");
   const [lang, setLang] = useState("en-IN");
-  const [error, setError] = useState("");
-  const [translationResult, setTranslationResult] = useState(null);
+  const [inputText, setInputText] = useState("");
+  const [heard, setHeard] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const queue = useSignQueue();
+  const { enqueue, complete, skip, remove, clear, setAutoAdvance } = queue;
 
   useEffect(() => {
     onTranslatedRef.current = onTranslated;
+    langRef.current = lang;
   });
 
-  // Initialize SpeechRecognition
+  // A spoken sentence is finished: put it in the sentence box so it can be edited.
+  // Nothing is signed until the user presses Sign / Enter.
+  const handleEnd = useCallback(({ text }) => {
+    baseRef.current = `${baseRef.current} ${text}`.trim();
+    setInputText(baseRef.current);
+    setHeard(text);
+  }, []);
+
+  const speech = useSpeechStream({ lang, onEnd: handleEnd });
+  const { supported, listening, interim, error, start, stop } = speech;
+
+  // While speaking, show the words in the sentence box as they come in
   useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSupported(false);
+    if (!interim) return;
+    setInputText(`${baseRef.current} ${interim}`.trim());
+  }, [interim]);
+
+  // Typed text / presets: always a complete sentence, added to the end of the queue
+  function submitText(text) {
+    const t = (text || "").trim();
+    if (!t) return;
+    const res = processTextToISL(t, lang);
+    if (!res.signs.length) {
+      setNotice("No signs found for that text.");
       return;
     }
-
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onresult = (event) => {
-      let partial = "";
-      let finalSentence = "";
-
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        const text = result[0].transcript;
-        if (result.isFinal) {
-          finalSentence += text;
-        } else {
-          partial += text;
-        }
-      }
-
-      const activeText = (finalSentence || partial).trim();
-      setInterim(partial);
-
-      // Real-time word-by-word translation stream (news channel style!)
-      if (activeText && activeText !== lastProcessedTextRef.current) {
-        lastProcessedTextRef.current = activeText;
-        handleTranslate(activeText, lang, false);
-      }
-
-      if (finalSentence.trim()) {
-        const formatted = finalSentence.trim();
-        setInputText(formatted);
-        handleTranslate(formatted, lang, true);
-      }
-    };
-
-    recognition.onerror = (event) => {
-      if (event.error === "no-speech" || event.error === "aborted") return;
-      const messages = {
-        "not-allowed": "Microphone permission was denied. Please allow microphone access in your browser.",
-        "service-not-allowed": "Speech recognition service blocked. Try Google Chrome or Microsoft Edge.",
-        "audio-capture": "No microphone detected. Please connect an audio input device.",
-        network: "Network connection required for speech recognition.",
-      };
-      setError(messages[event.error] || `Speech recognition error: ${event.error}`);
-      stopListening();
-    };
-
-    recognition.onend = () => {
-      setInterim("");
-      if (wantListeningRef.current) {
-        // Only restart if the user still actively wants listening
-        restartTimerRef.current = setTimeout(() => {
-          if (wantListeningRef.current) {
-            try {
-              recognition.start();
-            } catch {}
-          }
-        }, 200);
-      } else {
-        setListening(false);
-      }
-    };
-
-    recognitionRef.current = recognition;
-
-    return () => {
-      stopListening();
-      recognition.onend = null;
-      try {
-        recognition.abort();
-      } catch {}
-    };
-  }, [lang]);
-
-  function startListening() {
-    setError("");
-    if (!window.isSecureContext) {
-      setError("Microphone requires HTTPS or localhost.");
-      return;
-    }
-
-    // Cancel any pending restart
-    if (restartTimerRef.current) {
-      clearTimeout(restartTimerRef.current);
-      restartTimerRef.current = null;
-    }
-
-    try {
-      wantListeningRef.current = true;
-      recognitionRef.current.lang = lang;
-      recognitionRef.current.start();
-      setListening(true);
-    } catch {
-      // If already started, force abort then start fresh
-      try {
-        recognitionRef.current?.abort();
-        setTimeout(() => {
-          if (wantListeningRef.current) {
-            recognitionRef.current?.start();
-            setListening(true);
-          }
-        }, 100);
-      } catch {
-        setError("Could not start microphone. Please try again.");
-      }
-    }
+    setNotice("");
+    enqueue(t, res.signs);
+    setHeard(t);
+    setInputText("");
+    baseRef.current = "";
+    onTranslatedRef.current?.(t); // history keeps the normal sentence only
   }
 
-  // BULLETPROOF MIC OFF SYSTEM
-  function stopListening() {
-    wantListeningRef.current = false;
-
-    if (restartTimerRef.current) {
-      clearTimeout(restartTimerRef.current);
-      restartTimerRef.current = null;
-    }
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort(); // Cuts hardware recording immediately
-      } catch {}
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-    }
-
-    setListening(false);
-    setInterim("");
-  }
-
-  function handleTranslate(textToTranslate, language = lang, isFinalCommit = false) {
-    const text = (textToTranslate || inputText).trim();
-    if (!text) return;
-
-    try {
-      const result = processTextToISL(text, language);
-      setTranslationResult(result);
-
-      if (isFinalCommit) {
-        onTranslatedRef.current?.(`${result.originalText} → [ISL: ${result.islGloss}]`);
-      }
-    } catch (err) {
-      setError("Translation failed: " + (err?.message || "Unknown error"));
-    }
+  function replay(sentence) {
+    enqueue(sentence.text, sentence.signs);
   }
 
   return (
     <div className="space-y-6">
-      {error && (
+      {(error || notice) && (
         <p role="alert" className="error-box">
           <CircleAlert size={17} className="mt-0.5 shrink-0" />
-          {error}
+          {error || notice}
         </p>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        {/* LEFT SIDE: Speech Capture & Teleprompter Controls */}
+        {/* LEFT SIDE: speech capture */}
         <section className="panel p-5 sm:p-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">News Voice Input</h2>
                 <p className="muted text-sm">
-                  Words are translated live word-by-word into Indian Sign Language.
+                  Your spoken words appear in the sentence box. Edit them if needed, then press Sign. Each sentence waits in the queue until the one before it is done.
                 </p>
               </div>
 
-              {/* Instant ON / OFF Mic Controls */}
               <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={startListening}
-                  disabled={!supported || listening}
-                  className="btn-primary"
-                >
+                <button onClick={start} disabled={!supported || listening} className="btn-primary">
                   <Mic size={17} /> {listening ? "Mic Active" : "Start Mic"}
                 </button>
                 <button
-                  onClick={stopListening}
+                  onClick={stop}
                   disabled={!listening}
                   className={`btn-secondary transition-all ${
                     listening ? "border-red-500 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" : ""
@@ -225,61 +123,59 @@ export default function SpeechToSign({ onTranslated }) {
               </div>
             </div>
 
-            {/* Language Selector */}
-            <div className="mt-4 flex items-center gap-3">
-              <label htmlFor={langId} className="muted text-sm font-semibold">
-                Language
-              </label>
-              <select
-                id={langId}
-                value={lang}
-                onChange={(e) => setLang(e.target.value)}
-                disabled={listening}
-                className="field !w-auto !py-1.5 text-sm"
-              >
-                {LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
+            {/* Language */}
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex items-center gap-3">
+                <label htmlFor={langId} className="muted text-sm font-semibold">
+                  Language
+                </label>
+                <select
+                  id={langId}
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value)}
+                  disabled={listening}
+                  className="field !w-auto !py-1.5 text-sm"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
             </div>
 
-            {/* Live speech feedback well with real-time news ticker feel */}
+            {/* Live speech feedback */}
             <div className="well mt-4 p-4">
               <div className="mb-2 flex items-center justify-between">
                 <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-ink/70 dark:text-fog">
                   {listening ? (
                     <>
                       <span className="live-dot bg-red-600" />
-                      <span className="text-red-600 dark:text-red-400 font-extrabold">
-                        ON AIR • LISTENING
-                      </span>
+                      <span className="font-extrabold text-red-600 dark:text-red-400">ON AIR • LISTENING</span>
                     </>
                   ) : (
                     <span>Microphone is OFF</span>
                   )}
                 </p>
-                {listening && (
-                  <span className="text-xs font-semibold text-ink/60 dark:text-fog/60">
-                    Live word-by-word streaming
-                  </span>
-                )}
               </div>
 
-              <p className="min-h-12 text-xl font-medium leading-relaxed">
-                {interim || inputText || (
-                  <span className="text-ink/40 dark:text-fog/40">
-                    {listening ? "Speak now — watching every word..." : "Press 'Start Mic' or type below."}
-                  </span>
-                )}
-              </p>
+              <AutoScrollBox watch={interim || heard} maxHeight="max-h-56">
+                <p className="min-h-12 text-xl font-medium leading-relaxed">
+                  {interim || heard || (
+                    <span className="text-ink/40 dark:text-fog/40">
+                      {listening ? "Speak now — watching every word..." : "Press 'Start Mic' or type below."}
+                    </span>
+                  )}
+                </p>
+              </AutoScrollBox>
             </div>
 
-            {/* Manual text input */}
+            {/* Manual text input: nothing is signed until you press Enter / Sign */}
             <div className="mt-4">
               <label className="text-xs font-bold uppercase tracking-wider text-ink/70 dark:text-fog">
-                Or type a sentence
+                Your sentence (spoken words appear here, edit them, then press Sign)
               </label>
               <div className="mt-1.5 flex gap-2">
                 <input
@@ -287,28 +183,21 @@ export default function SpeechToSign({ onTranslated }) {
                   value={inputText}
                   onChange={(e) => {
                     setInputText(e.target.value);
-                    if (e.target.value.trim()) {
-                      handleTranslate(e.target.value, lang, false);
-                    }
+                    baseRef.current = e.target.value.trim(); // your edits are kept when more speech arrives
                   }}
-                  onKeyDown={(e) => e.key === "Enter" && handleTranslate(inputText, lang, true)}
+                  onKeyDown={(e) => e.key === "Enter" && submitText(inputText)}
                   placeholder="e.g. What is your name and what are you doing here?"
                   className="field flex-1 text-sm sm:text-base"
                 />
-                <button
-                  onClick={() => handleTranslate(inputText, lang, true)}
-                  disabled={!inputText.trim()}
-                  className="btn-primary"
-                >
+                <button onClick={() => submitText(inputText)} disabled={!inputText.trim()} className="btn-primary">
                   Sign <ArrowRight size={16} />
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Quick preset examples (sits right under the input, no empty gap) */}
           <div className="mt-5 border-t border-fog pt-4 dark:border-white/10">
-            <p className="muted text-xs font-semibold">Try news broadcast statements:</p>
+            <p className="muted text-xs font-semibold">Try news broadcast statements (each one joins the queue):</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {[
                 "Good morning everyone",
@@ -320,10 +209,7 @@ export default function SpeechToSign({ onTranslated }) {
               ].map((example) => (
                 <button
                   key={example}
-                  onClick={() => {
-                    setInputText(example);
-                    handleTranslate(example, lang, true);
-                  }}
+                  onClick={() => submitText(example)}
                   className="rounded-xl border border-fog bg-white px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink dark:border-white/15 dark:bg-ink-soft dark:text-fog dark:hover:border-white"
                 >
                   {example}
@@ -333,37 +219,30 @@ export default function SpeechToSign({ onTranslated }) {
           </div>
         </section>
 
-        {/* RIGHT SIDE: 3D Fictional Character News Interpreter */}
+        {/* RIGHT SIDE: character + queue */}
         <section className="space-y-4">
           <ISLAvatar
-            signs={translationResult?.signs || []}
+            signs={queue.active?.signs || []}
+            sentenceKey={queue.active?.id ?? "none"}
+            open={!!queue.active?.open}
+            onComplete={complete}
             isPlaying={true}
             speed={1}
             liveWord={interim}
           />
 
-          {translationResult && (
-            <div className="panel p-5">
-              <p className="eyebrow">Sign Language Sequence (ISL)</p>
-              <div className="mt-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {translationResult.signs.map((s, idx) => (
-                    <span
-                      key={idx}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                        s.type === "word"
-                          ? "bg-ink text-white dark:bg-white dark:text-ink"
-                          : "bg-fog text-ink"
-                      }`}
-                      title={s.signingInstructions}
-                    >
-                      {s.word}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          <SignQueuePanel
+            active={queue.active}
+            queued={queue.queued}
+            played={queue.played}
+            hold={queue.hold}
+            autoAdvance={queue.autoAdvance}
+            onToggleAuto={setAutoAdvance}
+            onSkip={skip}
+            onRemove={remove}
+            onClear={clear}
+            onReplay={replay}
+          />
         </section>
       </div>
     </div>
